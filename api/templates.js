@@ -1,0 +1,60 @@
+const {
+  getSupabaseAdmin, getQueryParams, getJsonBody, sendJson, requireAuth
+} = require('./_lib/security');
+
+module.exports = async function handler(req, res) {
+  try {
+    const supabase = getSupabaseAdmin();
+    const query = getQueryParams(req);
+
+    if (req.method === 'GET') {
+      const { data, error } = await supabase
+        .from('templates')
+        .select('id, slug, name, description, manifest, is_builtin, created_at')
+        .order('is_builtin', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) return sendJson(res, 500, { error: error.message });
+      return sendJson(res, 200, { templates: data || [] });
+    }
+
+    const sessionUser = requireAuth(req, res);
+    if (!sessionUser) return;
+    if (sessionUser.role !== 'super_admin') {
+      return sendJson(res, 403, { error: 'Only Super Admin can manage templates.' });
+    }
+
+    if (req.method === 'POST') {
+      const body = await getJsonBody(req);
+      const { slug, name, description, manifest, html_template } = body;
+      if (!slug || !name) return sendJson(res, 400, { error: 'Template slug and name are required.' });
+      const cleanSlug = String(slug).trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const { data, error } = await supabase
+        .from('templates')
+        .insert({
+          slug: cleanSlug,
+          name: String(name).trim(),
+          description: description || '',
+          manifest: manifest || { minPhotos: 1, maxPhotos: 10, cutouts: 2, hasMusic: true, hasLetter: true },
+          html_template: html_template || null,
+          is_builtin: false,
+          created_by: sessionUser.id
+        })
+        .select()
+        .single();
+      if (error) return sendJson(res, 400, { error: error.message });
+      return sendJson(res, 201, { template: data });
+    }
+
+    if (req.method === 'DELETE') {
+      const id = query.id;
+      if (!id) return sendJson(res, 400, { error: 'Template id required.' });
+      const { error } = await supabase.from('templates').delete().eq('id', id).eq('is_builtin', false);
+      if (error) return sendJson(res, 500, { error: error.message });
+      return sendJson(res, 200, { success: true });
+    }
+
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  } catch (err) {
+    return sendJson(res, 500, { error: err.message });
+  }
+};

@@ -1,0 +1,12 @@
+{
+  "name": "celestial-wish",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Single-HTML + Multi-API Dynamic Birthday Platform with Supabase DB, RLS, RBAC Studio Dashboard & Vercel Serverless",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.4"
+  }
+}

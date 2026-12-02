@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Celestial Wish</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: PUBLIC PORTAL (/)                                             -->
+  <!-- ===================================================================== -->
+  <div id="view-portal" class="center-screen hidden">
+    <div class="glass-card">
+      <div class="brand-badge">✨ CELESTIAL WISH</div>
+      <h1>Open Your Celebration</h1>
+      <p class="muted">Enter the private link code shared with you to begin your birthday experience.</p>
+      <form id="portalForm" class="portal-form">
+        <div class="input-prefix">
+          <span>/</span>
+          <input type="text" id="portalSlugInput" placeholder="enter-link-name" required autocomplete="off" />
+        </div>
+        <button type="submit" class="btn-primary full-width">Open Celebration →</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: STUDIO LOGIN (/admin)                                         -->
+  <!-- ===================================================================== -->
+  <div id="view-auth" class="center-screen hidden">
+    <div class="glass-card">
+      <div class="brand-badge">✨ STUDIO ACCESS</div>
+      <h2>Sign In</h2>
+      <p class="muted">Enter your credentials to access the dashboard.</p>
+      <form id="authForm" style="margin-top:18px;">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="authEmail" placeholder="name@example.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="authPassword" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <div id="authError" class="error-box hidden"></div>
+        <button type="submit" id="authSubmitBtn" class="btn-primary full-width">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: ADMIN / USER DASHBOARD (/admin authenticated)                 -->
+  <!-- ===================================================================== -->
+  <div id="view-dashboard" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-badge">✨ CELESTIAL STUDIO</div>
+        <div id="userRoleBadge" class="role-pill"></div>
+        <div id="userNameDisplay" class="user-name"></div>
+      </div>
+      <nav class="nav-links">
+        <button class="nav-btn active" data-tab="wishes">🎂 Active Wishes</button>
+        <button class="nav-btn" data-tab="builder">✨ Create / Edit Wish</button>
+        <button class="nav-btn hidden" id="navTemplates" data-tab="templates">🎨 Templates</button>
+        <button class="nav-btn hidden" id="navUsers" data-tab="users">👥 Users & Access</button>
+        <button class="nav-btn" data-tab="security">🔐 Change Password</button>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="logoutBtn" class="btn-ghost full-width">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- TAB: WISHES -->
+      <section id="tab-wishes" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h1>Active Birthday URLs</h1>
+            <p class="muted">Manage live celebrations, passcodes, and view analytics.</p>
+          </div>
+          <button class="btn-primary" id="newWishBtn">+ New Birthday Wish</button>
+        </div>
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Recipient</th>
+                <th id="creatorColHeader" class="hidden">Created By ➔ For</th>
+                <th>Custom URL</th>
+                <th>Template</th>
+                <th>Views</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="wishesTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: BUILDER -->
+      <section id="tab-builder" class="tab-panel hidden">
+        <div class="panel-header">
+          <div>
+            <h1 id="builderHeading">Create Birthday Wish</h1>
+            <p class="muted">Upload photos, cutouts, music, and customize every section.</p>
+          </div>
+          <button class="btn-ghost" id="cancelEditBtn">Cancel</button>
+        </div>
+
+        <form id="wishForm" class="builder-form">
+          <input type="hidden" id="editWishId" />
+
+          <div class="card-section">
+            <h3>1. Core Details & Passcode</h3>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Recipient Name *</label>
+                <input type="text" id="wRecipient" placeholder="Recipient Name" required />
+              </div>
+              <div class="form-group">
+                <label>Custom URL Slug *</label>
+                <input type="text" id="wSlug" placeholder="recipient-name" required />
+              </div>
+              <div class="form-group">
+                <label>Passcode (Salted & Hashed) *</label>
+                <input type="text" id="wPasscode" placeholder="Secret passcode (leave blank when editing to keep current)" />
+              </div>
+              <div class="form-group">
+                <label>Template</label>
+                <select id="wTemplate"></select>
+              </div>
+              <div class="form-group">
+                <label>Birthdate (for Live Age Counter)</label>
+                <input type="datetime-local" id="wBirthdate" />
+              </div>
+              <div class="form-group">
+                <label>Curtain Unlock Time</label>
+                <input type="datetime-local" id="wCurtainTime" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card-section">
+            <h3>2. Theme & Music</h3>
+            <div class="grid-3">
+              <div class="form-group">
+                <label>Accent Color</label>
+                <input type="color" id="wAccent" value="#38bdf8" />
+              </div>
+              <div class="form-group">
+                <label>Secondary Color</label>
+                <input type="color" id="wSecondary" value="#818cf8" />
+              </div>
+              <div class="form-group">
+                <label>Background Music (MP3 &lt; 3.5MB)</label>
+                <input type="file" id="wMusicFile" accept="audio/*" />
+                <div id="wMusicStatus" class="muted small"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-section">
+            <h3>3. Photos (<span id="photoSlotCount">6</span> Slots — Preview, Change & Restore Previous)</h3>
+            <div id="photoSlotsGrid" class="photo-slots-grid"></div>
+          </div>
+
+          <div class="card-section">
+            <h3>4. Cutout PNGs (Optional Transparent Cutouts)</h3>
+            <div id="cutoutSlotsGrid" class="photo-slots-grid"></div>
+          </div>
+
+          <div class="card-section">
+            <h3>5. Personal Letter & Grand Finale</h3>
+            <div class="form-group">
+              <label>Letter Greeting</label>
+              <input type="text" id="wLetterGreeting" placeholder="Dearest..." />
+            </div>
+            <div class="form-group">
+              <label>Letter Message</label>
+              <textarea id="wLetterBody" rows="4" placeholder="Write your heartfelt birthday message here..."></textarea>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Signature</label>
+                <input type="text" id="wLetterSign" placeholder="With love" />
+              </div>
+              <div class="form-group">
+                <label>Finale Headline</label>
+                <input type="text" id="wFinaleTitle" placeholder="Happy Birthday 👑" />
+              </div>
+            </div>
+          </div>
+
+          <div id="builderError" class="error-box hidden"></div>
+          <button type="submit" id="saveWishBtn" class="btn-primary">💾 Save & Publish Wish</button>
+        </form>
+      </section>
+
+      <!-- TAB: TEMPLATES -->
+      <section id="tab-templates" class="tab-panel hidden">
+        <div class="panel-header">
+          <div>
+            <h1>Schema-Driven Templates</h1>
+            <p class="muted">Upload new templates with custom photo and cutout requirements.</p>
+          </div>
+        </div>
+        <div id="templatesList" class="cards-grid"></div>
+        <div class="card-section" style="margin-top:20px;">
+          <h3>Upload Custom Template</h3>
+          <form id="templateForm">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Template Name</label>
+                <input type="text" id="tName" placeholder="Midnight Rose 12-Photo" required />
+              </div>
+              <div class="form-group">
+                <label>Template Slug</label>
+                <input type="text" id="tSlug" placeholder="midnight-rose-12" required />
+              </div>
+              <div class="form-group">
+                <label>Max Photos</label>
+                <input type="number" id="tMaxPhotos" value="10" min="1" max="20" />
+              </div>
+              <div class="form-group">
+                <label>Cutout Slots</label>
+                <input type="number" id="tCutouts" value="2" min="0" max="6" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <input type="text" id="tDesc" placeholder="Short description" />
+            </div>
+            <div class="form-group">
+              <label>Custom HTML (reads window.__WISH_DATA__)</label>
+              <textarea id="tHtml" rows="5" placeholder="Optional standalone HTML template..."></textarea>
+            </div>
+            <button type="submit" class="btn-primary">Upload Template</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB: USERS -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="panel-header">
+          <div>
+            <h1>Users & Access Control</h1>
+            <p class="muted">Grant Admin or User access, reset passwords, or revoke accounts.</p>
+          </div>
+        </div>
+        <div class="card-section">
+          <h3>Create Account</h3>
+          <form id="addUserForm" class="grid-2">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="uName" required />
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" id="uEmail" required />
+            </div>
+            <div class="form-group">
+              <label>Initial Password (min 6 chars)</label>
+              <input type="password" id="uPass" required minlength="6" />
+            </div>
+            <div class="form-group">
+              <label>Role</label>
+              <select id="uRole"></select>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <button type="submit" class="btn-primary">Create Account</button>
+            </div>
+          </form>
+        </div>
+        <div class="table-wrap" style="margin-top:20px;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB: SECURITY -->
+      <section id="tab-security" class="tab-panel hidden">
+        <div class="panel-header">
+          <div>
+            <h1>Change Password</h1>
+            <p class="muted">Protected with PBKDF2-HMAC-SHA256 + unique 16-byte random salt.</p>
+          </div>
+        </div>
+        <div class="card-section" style="max-width:460px;">
+          <form id="changePassForm">
+            <div class="form-group">
+              <label>Current Password</label>
+              <input type="password" id="cpCurrent" required />
+            </div>
+            <div class="form-group">
+              <label>New Password (min 6 chars)</label>
+              <input type="password" id="cpNew" required minlength="6" />
+            </div>
+            <div id="cpMsg" class="status-box hidden"></div>
+            <button type="submit" class="btn-primary">Update Password</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 4: RECIPIENT BIRTHDAY EXPERIENCE (/:slug)                        -->
+  <!-- ===================================================================== -->
+  <div id="view-wish" class="wish-wrapper hidden">
+    <canvas id="skyCanvas"></canvas>
+    <div class="moon-orb" aria-hidden="true"></div>
+
+    <!-- PASSCODE VAULT -->
+    <section id="vaultStage" class="center-screen">
+      <div class="glass-card" style="text-align:center;">
+        <div class="brand-badge">PRIVATE CELEBRATION</div>
+        <h1 id="vaultName">Loading...</h1>
+        <p class="muted">Enter your secret passcode to unlock your celebration.</p>
+        <form id="passcodeForm" style="margin-top:20px;display:flex;flex-direction:column;gap:12px;">
+          <input type="password" id="passcodeInput" class="vault-input" placeholder="Enter passcode" required autocomplete="off" />
+          <button type="submit" class="btn-primary full-width">Unlock ✨</button>
+        </form>
+        <div id="vaultError" class="error-box hidden" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- VELVET CURTAINS -->
+    <section id="curtainStage" class="curtain-stage hidden">
+      <div class="curtain left"></div>
+      <div class="curtain right"></div>
+      <div class="curtain-center">
+        <div class="brand-badge">THE STAGE IS SET</div>
+        <h2>Ready for the Reveal?</h2>
+        <div id="countdownTimer" class="countdown"></div>
+        <button id="openCurtainBtn" class="btn-primary hidden">Open Curtains ✨</button>
+      </div>
+    </section>
+
+    <!-- CELEBRATION CONTENT -->
+    <main id="celebrationMain" class="celebration hidden">
+      <div class="music-dock" id="musicDock" style="display:none;">
+        <button id="musicToggleBtn">🎵 Play Music</button>
+        <audio id="bgAudio" loop></audio>
+      </div>
+
+      <header class="hero">
+        <div class="brand-badge">HAPPY BIRTHDAY</div>
+        <h1 id="heroName"></h1>
+        <div id="ageCounter" class="age-counter"></div>
+      </header>
+
+      <section class="wish-section">
+        <h2>Make a Wish & Blow Out the Candles 🎂</h2>
+        <p class="muted">Tap the candles or use your microphone to blow them out!</p>
+        <div class="cake-box">
+          <div class="candles" id="candlesRow"></div>
+          <div class="cake-tier top"></div>
+          <div class="cake-tier bottom"></div>
+        </div>
+        <button id="micBlowBtn" class="btn-primary" style="margin-top:18px;">🎤 Blow Candles (Mic)</button>
+        <div id="cakeStatus" class="muted" style="margin-top:10px;"></div>
+      </section>
+
+      <section id="cutoutsSection" class="wish-section cutouts-row hidden"></section>
+
+      <section class="wish-section">
+        <h2>Cherished Memories ✨</h2>
+        <div id="photoGallery" class="gallery-grid"></div>
+      </section>
+
+      <section class="wish-section">
+        <h2>A Sealed Letter For You 💌</h2>
+        <div class="envelope">
+          <div class="wax-seal" id="waxSeal">TAP TO OPEN</div>
+          <div class="letter-paper hidden" id="letterPaper">
+            <h3 id="letterGreeting"></h3>
+            <p id="letterBody"></p>
+            <div class="signature" id="letterSign"></div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="finale">
+        <h2 id="finaleTitle">Happy Birthday 👑</h2>
+      </footer>
+    </main>
+  </div>
+
+  <!-- LIGHTBOX -->
+  <div id="lightbox" class="lightbox hidden" onclick="this.classList.add('hidden')">
+    <img id="lightboxImg" src="" alt="Preview" />
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
