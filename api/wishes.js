@@ -57,7 +57,7 @@ module.exports = async function handler(req, res) {
           template_slug: template_slug || 'cosmic-moon-3d',
           theme_config: theme_config || { accent: '#38bdf8', secondary: '#818cf8', bg: '#020617' },
           content_config: content_config || {},
-          media_config: media_config || { photos: [], photoHistory: {}, cutouts: [], musicUrl: '' },
+          media_config: media_config || { photos: [], cutouts: [], models3d: [], musicUrl: '', musicTitle: '' },
           created_by: sessionUser.id
         })
         .select()

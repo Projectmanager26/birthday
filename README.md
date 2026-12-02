@@ -1,6 +1,8 @@
-# Celestial Wish v4 (Single HTML + Full-Stack API)
+# Celestial Wish v5
 
-## Quick Deploy
-1. **Supabase SQL:** Run `supabase/schema.sql` in Supabase Dashboard -> SQL Editor (grants `service_role` access, sets RLS, and seeds your Super Admin account).
-2. **Vercel Env Vars:** Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `SESSION_SECRET` in Vercel -> Project Settings -> Environment Variables.
-3. **Push & Sign In:** Push to GitHub, deploy on Vercel, and open `/admin` to sign in.
+## Features
+- **Single HTML SPA (`index.html`)** + Serverless API (`api/`).
+- **Direct Supabase Storage Uploads:** Upload full-size MP3/WAV music, interactive 3D `.glb`/`.gltf` models, transparent cutouts, and unlimited photos directly to storage without serverless payload limits.
+- **No Photo Limits:** Multi-upload as many photos, 3D models, and cutouts as you want, reorder them, or remove slots anytime.
+- **100% Customizable Page Text:** Every badge, heading, subtitle, button, countdown text, letter, and footer on the recipient page can be edited per wish.
+- **Unlimited Templates:** Super Admin can add, edit, or delete unlimited templates in the Templates tab.

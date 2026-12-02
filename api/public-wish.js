@@ -12,7 +12,7 @@ module.exports = async function handler(req, res) {
       if (!slug) return sendJson(res, 400, { error: 'Missing wish link.' });
       const { data, error } = await supabase
         .from('wishes')
-        .select('slug, recipient_name, curtain_open_iso, theme_config, is_active')
+        .select('slug, recipient_name, curtain_open_iso, theme_config, content_config, is_active')
         .eq('slug', slug)
         .maybeSingle();
       if (error) return sendJson(res, 500, { error: error.message });

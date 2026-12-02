@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Celestial Wish</title>
   <link rel="stylesheet" href="/css/app.css" />
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
 </head>
 <body>
   <!-- ===================================================================== -->
@@ -103,7 +104,7 @@
         <div class="panel-header">
           <div>
             <h1 id="builderHeading">Create Birthday Wish</h1>
-            <p class="muted">Upload photos, cutouts, music, and customize every section.</p>
+            <p class="muted">Upload unlimited photos, 3D models (.glb/.gltf), cutouts, music, and customize every word on the page.</p>
           </div>
           <button class="btn-ghost" id="cancelEditBtn">Cancel</button>
         </div>
@@ -111,8 +112,9 @@
         <form id="wishForm" class="builder-form">
           <input type="hidden" id="editWishId" />
 
+          <!-- 1. CORE DETAILS -->
           <div class="card-section">
-            <h3>1. Core Details & Passcode</h3>
+            <h3>1. Core Details, Passcode & Template</h3>
             <div class="grid-2">
               <div class="form-group">
                 <label>Recipient Name *</label>
@@ -124,7 +126,7 @@
               </div>
               <div class="form-group">
                 <label>Passcode (Salted & Hashed) *</label>
-                <input type="text" id="wPasscode" placeholder="Secret passcode (leave blank when editing to keep current)" />
+                <input type="text" id="wPasscode" placeholder="Secret passcode (blank when editing to keep current)" />
               </div>
               <div class="form-group">
                 <label>Template</label>
@@ -141,8 +143,9 @@
             </div>
           </div>
 
+          <!-- 2. THEME & BACKGROUND MUSIC -->
           <div class="card-section">
-            <h3>2. Theme & Music</h3>
+            <h3>2. Theme Colors & Background Music (Direct Storage Upload — Any Size MP3/WAV/OGG)</h3>
             <div class="grid-3">
               <div class="form-group">
                 <label>Accent Color</label>
@@ -153,37 +156,176 @@
                 <input type="color" id="wSecondary" value="#818cf8" />
               </div>
               <div class="form-group">
-                <label>Background Music (MP3 &lt; 3.5MB)</label>
+                <label>Song / Track Label</label>
+                <input type="text" id="wMusicTitle" placeholder="e.g. Special Birthday Song" />
+              </div>
+            </div>
+            <div class="grid-2" style="margin-top:8px;">
+              <div class="form-group">
+                <label>Upload Audio File (MP3 / WAV / M4A / OGG)</label>
                 <input type="file" id="wMusicFile" accept="audio/*" />
                 <div id="wMusicStatus" class="muted small"></div>
               </div>
+              <div class="form-group">
+                <label>Or Paste Direct Audio URL (Optional)</label>
+                <input type="url" id="wMusicUrlInput" placeholder="https://..." />
+              </div>
+            </div>
+            <div id="musicPreviewWrap" class="hidden" style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <audio id="builderAudioPreview" controls style="height:36px;"></audio>
+              <button type="button" class="btn-sm btn-danger" id="removeMusicBtn">Remove Music</button>
             </div>
           </div>
 
+          <!-- 3. UNLIMITED PHOTOS -->
           <div class="card-section">
-            <h3>3. Photos (<span id="photoSlotCount">6</span> Slots — Preview, Change & Restore Previous)</h3>
-            <div id="photoSlotsGrid" class="photo-slots-grid"></div>
-          </div>
-
-          <div class="card-section">
-            <h3>4. Cutout PNGs (Optional Transparent Cutouts)</h3>
-            <div id="cutoutSlotsGrid" class="photo-slots-grid"></div>
-          </div>
-
-          <div class="card-section">
-            <h3>5. Personal Letter & Grand Finale</h3>
-            <div class="form-group">
-              <label>Letter Greeting</label>
-              <input type="text" id="wLetterGreeting" placeholder="Dearest..." />
+            <div class="section-top-bar">
+              <div>
+                <h3>3. Photo Gallery (<span id="photoTotalCount">0</span> Photos — Unlimited!)</h3>
+                <p class="muted small">Upload multiple photos at once, add individual slots, preview, reorder, or remove anytime.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <label class="btn-primary" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                  📸 Multi-Upload Photos
+                  <input type="file" id="bulkPhotoInput" accept="image/*" multiple style="display:none;" />
+                </label>
+                <button type="button" class="btn-ghost" id="addPhotoSlotBtn">+ Add Empty Slot</button>
+              </div>
             </div>
+            <div id="photoSlotsGrid" class="photo-slots-grid" style="margin-top:16px;"></div>
+          </div>
+
+          <!-- 4. 3D MODELS (.GLB / .GLTF) -->
+          <div class="card-section">
+            <div class="section-top-bar">
+              <div>
+                <h3>4. Interactive 3D Models (.glb / .gltf — Unlimited!)</h3>
+                <p class="muted small">Upload 3D cakes, gifts, trophies, or custom models recipients can rotate and zoom in 3D.</p>
+              </div>
+              <label class="btn-primary" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                🧊 Upload 3D Model (.glb/.gltf)
+                <input type="file" id="bulk3dInput" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" multiple style="display:none;" />
+              </label>
+            </div>
+            <div id="models3dGrid" class="photo-slots-grid" style="margin-top:16px;"></div>
+          </div>
+
+          <!-- 5. FLOATING CUTOUT PNGs -->
+          <div class="card-section">
+            <div class="section-top-bar">
+              <div>
+                <h3>5. Floating Cutout PNGs (<span id="cutoutTotalCount">0</span> Cutouts — Unlimited!)</h3>
+                <p class="muted small">Transparent PNG/WebP cutouts that animate across the celebration page.</p>
+              </div>
+              <label class="btn-ghost" style="cursor:pointer;">
+                ✨ Multi-Upload Cutouts
+                <input type="file" id="bulkCutoutInput" accept="image/png,image/webp,image/*" multiple style="display:none;" />
+              </label>
+            </div>
+            <div id="cutoutSlotsGrid" class="photo-slots-grid" style="margin-top:16px;"></div>
+          </div>
+
+          <!-- 6. EVERY SINGLE WORD ON THE WEBSITE IS CUSTOMIZABLE -->
+          <div class="card-section">
+            <h3>6. Customize Every Word & Heading on the Page</h3>
+            <p class="muted small" style="margin-bottom:14px;">Edit every badge, heading, button label, subtitle, letter, and footer text shown to the recipient.</p>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label>Vault Top Badge</label>
+                <input type="text" id="txtVaultBadge" placeholder="PRIVATE CELEBRATION" />
+              </div>
+              <div class="form-group">
+                <label>Vault Subtitle</label>
+                <input type="text" id="txtVaultSubtitle" placeholder="Enter your secret passcode to unlock your celebration." />
+              </div>
+              <div class="form-group">
+                <label>Vault Input Placeholder</label>
+                <input type="text" id="txtVaultPlaceholder" placeholder="Enter passcode" />
+              </div>
+              <div class="form-group">
+                <label>Vault Unlock Button</label>
+                <input type="text" id="txtVaultBtn" placeholder="Unlock ✨" />
+              </div>
+
+              <div class="form-group">
+                <label>Curtain Stage Badge</label>
+                <input type="text" id="txtCurtainBadge" placeholder="THE STAGE IS SET" />
+              </div>
+              <div class="form-group">
+                <label>Curtain Stage Heading</label>
+                <input type="text" id="txtCurtainHeading" placeholder="Ready for the Reveal?" />
+              </div>
+              <div class="form-group">
+                <label>Curtain Countdown Ready Text</label>
+                <input type="text" id="txtCurtainReady" placeholder="It is time! ✨" />
+              </div>
+              <div class="form-group">
+                <label>Open Curtains Button</label>
+                <input type="text" id="txtCurtainBtn" placeholder="Open Curtains ✨" />
+              </div>
+
+              <div class="form-group">
+                <label>Hero Top Badge</label>
+                <input type="text" id="txtHeroBadge" placeholder="HAPPY BIRTHDAY" />
+              </div>
+              <div class="form-group">
+                <label>Age Counter Suffix</label>
+                <input type="text" id="txtAgeSuffix" placeholder="of Shining Bright" />
+              </div>
+
+              <div class="form-group">
+                <label>Cake Section Heading</label>
+                <input type="text" id="txtCakeHeading" placeholder="Make a Wish & Blow Out the Candles 🎂" />
+              </div>
+              <div class="form-group">
+                <label>Cake Section Subtitle</label>
+                <input type="text" id="txtCakeSub" placeholder="Tap the candles or use your microphone to blow them out!" />
+              </div>
+              <div class="form-group">
+                <label>Mic Button Text</label>
+                <input type="text" id="txtMicBtn" placeholder="🎤 Blow Candles (Mic)" />
+              </div>
+              <div class="form-group">
+                <label>Candles Blown Celebration Message</label>
+                <input type="text" id="txtCakeDone" placeholder="🎉 All candles blown out! May your wish come true!" />
+              </div>
+
+              <div class="form-group">
+                <label>3D Models Section Heading</label>
+                <input type="text" id="txt3dHeading" placeholder="Interactive 3D Keepsakes 🧊" />
+              </div>
+              <div class="form-group">
+                <label>3D Models Section Subtitle</label>
+                <input type="text" id="txt3dSub" placeholder="Drag to rotate • Pinch or scroll to zoom" />
+              </div>
+
+              <div class="form-group">
+                <label>Photo Gallery Heading</label>
+                <input type="text" id="txtGalleryHeading" placeholder="Cherished Memories ✨" />
+              </div>
+              <div class="form-group">
+                <label>Letter Section Heading</label>
+                <input type="text" id="txtLetterHeading" placeholder="A Sealed Letter For You 💌" />
+              </div>
+              <div class="form-group">
+                <label>Wax Seal Text</label>
+                <input type="text" id="txtSealText" placeholder="TAP TO OPEN" />
+              </div>
+              <div class="form-group">
+                <label>Letter Greeting</label>
+                <input type="text" id="wLetterGreeting" placeholder="Dearest..." />
+              </div>
+            </div>
+
             <div class="form-group">
-              <label>Letter Message</label>
+              <label>Letter Body Message</label>
               <textarea id="wLetterBody" rows="4" placeholder="Write your heartfelt birthday message here..."></textarea>
             </div>
             <div class="grid-2">
               <div class="form-group">
-                <label>Signature</label>
-                <input type="text" id="wLetterSign" placeholder="With love" />
+                <label>Letter Signature</label>
+                <input type="text" id="wLetterSign" placeholder="With love ✨" />
               </div>
               <div class="form-group">
                 <label>Finale Headline</label>
@@ -197,45 +339,41 @@
         </form>
       </section>
 
-      <!-- TAB: TEMPLATES -->
+      <!-- TAB: TEMPLATES (UNLIMITED TEMPLATES) -->
       <section id="tab-templates" class="tab-panel hidden">
         <div class="panel-header">
           <div>
-            <h1>Schema-Driven Templates</h1>
-            <p class="muted">Upload new templates with custom photo and cutout requirements.</p>
+            <h1>Unlimited Templates Manager</h1>
+            <p class="muted">Add as many custom themes or full standalone HTML templates as you want.</p>
           </div>
         </div>
         <div id="templatesList" class="cards-grid"></div>
         <div class="card-section" style="margin-top:20px;">
-          <h3>Upload Custom Template</h3>
+          <h3 id="tplFormHeading">Add New Template</h3>
           <form id="templateForm">
+            <input type="hidden" id="editTplId" />
             <div class="grid-2">
               <div class="form-group">
-                <label>Template Name</label>
-                <input type="text" id="tName" placeholder="Midnight Rose 12-Photo" required />
+                <label>Template Name *</label>
+                <input type="text" id="tName" placeholder="Midnight Rose Gala" required />
               </div>
               <div class="form-group">
-                <label>Template Slug</label>
-                <input type="text" id="tSlug" placeholder="midnight-rose-12" required />
-              </div>
-              <div class="form-group">
-                <label>Max Photos</label>
-                <input type="number" id="tMaxPhotos" value="10" min="1" max="20" />
-              </div>
-              <div class="form-group">
-                <label>Cutout Slots</label>
-                <input type="number" id="tCutouts" value="2" min="0" max="6" />
+                <label>Template Slug *</label>
+                <input type="text" id="tSlug" placeholder="midnight-rose-gala" required />
               </div>
             </div>
             <div class="form-group">
               <label>Description</label>
-              <input type="text" id="tDesc" placeholder="Short description" />
+              <input type="text" id="tDesc" placeholder="Describe the look & feel of this template" />
             </div>
             <div class="form-group">
-              <label>Custom HTML (reads window.__WISH_DATA__)</label>
-              <textarea id="tHtml" rows="5" placeholder="Optional standalone HTML template..."></textarea>
+              <label>Custom Standalone HTML (Optional — leave blank to use built-in engine with unlimited photos, 3D models & custom text, or paste full HTML reading <code>window.__WISH_DATA__</code>)</label>
+              <textarea id="tHtml" rows="6" placeholder="Optional custom HTML..."></textarea>
             </div>
-            <button type="submit" class="btn-primary">Upload Template</button>
+            <div style="display:flex;gap:10px;">
+              <button type="submit" class="btn-primary" id="saveTplBtn">Save Template</button>
+              <button type="button" class="btn-ghost hidden" id="cancelTplEditBtn">Cancel Edit</button>
+            </div>
           </form>
         </div>
       </section>
@@ -318,12 +456,12 @@
     <!-- PASSCODE VAULT -->
     <section id="vaultStage" class="center-screen">
       <div class="glass-card" style="text-align:center;">
-        <div class="brand-badge">PRIVATE CELEBRATION</div>
+        <div class="brand-badge" id="rVaultBadge">PRIVATE CELEBRATION</div>
         <h1 id="vaultName">Loading...</h1>
-        <p class="muted">Enter your secret passcode to unlock your celebration.</p>
+        <p class="muted" id="rVaultSub">Enter your secret passcode to unlock your celebration.</p>
         <form id="passcodeForm" style="margin-top:20px;display:flex;flex-direction:column;gap:12px;">
           <input type="password" id="passcodeInput" class="vault-input" placeholder="Enter passcode" required autocomplete="off" />
-          <button type="submit" class="btn-primary full-width">Unlock ✨</button>
+          <button type="submit" class="btn-primary full-width" id="rVaultBtn">Unlock ✨</button>
         </form>
         <div id="vaultError" class="error-box hidden" style="margin-top:12px;"></div>
       </div>
@@ -334,8 +472,8 @@
       <div class="curtain left"></div>
       <div class="curtain right"></div>
       <div class="curtain-center">
-        <div class="brand-badge">THE STAGE IS SET</div>
-        <h2>Ready for the Reveal?</h2>
+        <div class="brand-badge" id="rCurtainBadge">THE STAGE IS SET</div>
+        <h2 id="rCurtainHeading">Ready for the Reveal?</h2>
         <div id="countdownTimer" class="countdown"></div>
         <button id="openCurtainBtn" class="btn-primary hidden">Open Curtains ✨</button>
       </div>
@@ -349,14 +487,14 @@
       </div>
 
       <header class="hero">
-        <div class="brand-badge">HAPPY BIRTHDAY</div>
+        <div class="brand-badge" id="rHeroBadge">HAPPY BIRTHDAY</div>
         <h1 id="heroName"></h1>
         <div id="ageCounter" class="age-counter"></div>
       </header>
 
       <section class="wish-section">
-        <h2>Make a Wish & Blow Out the Candles 🎂</h2>
-        <p class="muted">Tap the candles or use your microphone to blow them out!</p>
+        <h2 id="rCakeHeading">Make a Wish & Blow Out the Candles 🎂</h2>
+        <p class="muted" id="rCakeSub">Tap the candles or use your microphone to blow them out!</p>
         <div class="cake-box">
           <div class="candles" id="candlesRow"></div>
           <div class="cake-tier top"></div>
@@ -366,15 +504,25 @@
         <div id="cakeStatus" class="muted" style="margin-top:10px;"></div>
       </section>
 
+      <!-- 3D MODELS SHOWCASE -->
+      <section id="models3dSection" class="wish-section hidden">
+        <h2 id="r3dHeading">Interactive 3D Keepsakes 🧊</h2>
+        <p class="muted" id="r3dSub">Drag to rotate • Pinch or scroll to zoom</p>
+        <div id="models3dShowcase" class="models-grid"></div>
+      </section>
+
+      <!-- CUTOUTS -->
       <section id="cutoutsSection" class="wish-section cutouts-row hidden"></section>
 
+      <!-- UNLIMITED PHOTO GALLERY -->
       <section class="wish-section">
-        <h2>Cherished Memories ✨</h2>
+        <h2 id="rGalleryHeading">Cherished Memories ✨</h2>
         <div id="photoGallery" class="gallery-grid"></div>
       </section>
 
+      <!-- SEALED LETTER -->
       <section class="wish-section">
-        <h2>A Sealed Letter For You 💌</h2>
+        <h2 id="rLetterHeading">A Sealed Letter For You 💌</h2>
         <div class="envelope">
           <div class="wax-seal" id="waxSeal">TAP TO OPEN</div>
           <div class="letter-paper hidden" id="letterPaper">

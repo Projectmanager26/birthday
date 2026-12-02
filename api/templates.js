@@ -10,7 +10,7 @@ module.exports = async function handler(req, res) {
     if (req.method === 'GET') {
       const { data, error } = await supabase
         .from('templates')
-        .select('id, slug, name, description, manifest, is_builtin, created_at')
+        .select('id, slug, name, description, manifest, html_template, is_builtin, created_at')
         .order('is_builtin', { ascending: false })
         .order('created_at', { ascending: false });
       if (error) return sendJson(res, 500, { error: error.message });
@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
           slug: cleanSlug,
           name: String(name).trim(),
           description: description || '',
-          manifest: manifest || { minPhotos: 1, maxPhotos: 10, cutouts: 2, hasMusic: true, hasLetter: true },
+          manifest: manifest || { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
           html_template: html_template || null,
           is_builtin: false,
           created_by: sessionUser.id
@@ -43,6 +43,21 @@ module.exports = async function handler(req, res) {
         .single();
       if (error) return sendJson(res, 400, { error: error.message });
       return sendJson(res, 201, { template: data });
+    }
+
+    if (req.method === 'PATCH') {
+      const body = await getJsonBody(req);
+      const { id, name, description, manifest, html_template } = body;
+      if (!id) return sendJson(res, 400, { error: 'Template ID is required.' });
+      const updates = {};
+      if (name) updates.name = String(name).trim();
+      if (description !== undefined) updates.description = description;
+      if (manifest) updates.manifest = manifest;
+      if (html_template !== undefined) updates.html_template = html_template || null;
+
+      const { data, error } = await supabase.from('templates').update(updates).eq('id', id).select().single();
+      if (error) return sendJson(res, 400, { error: error.message });
+      return sendJson(res, 200, { template: data });
     }
 
     if (req.method === 'DELETE') {

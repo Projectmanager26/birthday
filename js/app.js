@@ -6,9 +6,12 @@ function escHtml(str) {
   }[m]));
 }
 
-// =========================================================================
-// ROUTE DISPATCHER (Single HTML Entry Point)
-// =========================================================================
+window.openLightbox = (url) => {
+  if (!url) return;
+  document.getElementById('lightboxImg').src = url;
+  document.getElementById('lightbox').classList.remove('hidden');
+};
+
 if (!rawPath) {
   document.getElementById('view-portal').classList.remove('hidden');
   document.getElementById('portalForm').addEventListener('submit', (e) => {
@@ -32,9 +35,10 @@ function initAdminApp() {
   let templatesCache = [];
   let wishesCache = [];
 
-  let builderPhotos = [];
-  let builderPhotoHistory = {};
-  let builderCutouts = [];
+  // Dynamic unlimited arrays
+  let builderPhotos = [];       // [{ url, caption }]
+  let builderCutouts = [];      // [url]
+  let builderModels3d = [];     // [{ url, label }]
   let builderMusicUrl = '';
 
   async function api(path, options = {}) {
@@ -51,6 +55,33 @@ function initAdminApp() {
       throw new Error(data.error || `Request failed (${res.status})`);
     }
     return data;
+  }
+
+  // Direct Signed Storage Upload (supports large MP3s, 3D .glb/.gltf models, and HD images)
+  async function uploadFileToStorage(file, folder) {
+    const signRes = await api('/api/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'sign',
+        fileName: file.name,
+        contentType: file.type || 'application/octet-stream',
+        folder
+      })
+    });
+
+    const putRes = await fetch(signRes.signedUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'x-upsert': 'true'
+      },
+      body: file
+    });
+
+    if (!putRes.ok) {
+      throw new Error(`Storage upload failed (${putRes.status})`);
+    }
+    return signRes.publicUrl;
   }
 
   function showAuthError(msg) {
@@ -140,16 +171,76 @@ function initAdminApp() {
     templatesCache = templates;
     const sel = document.getElementById('wTemplate');
     sel.innerHTML = templates.map(t => `<option value="${escHtml(t.slug)}">${escHtml(t.name)}</option>`).join('');
+
     document.getElementById('templatesList').innerHTML = templatesCache.map(t => `
-      <div class="card-section" style="margin:0;">
-        <div class="brand-badge">${t.is_builtin ? 'BUILT-IN' : 'CUSTOM'}</div>
-        <h3>${escHtml(t.name)}</h3>
-        <p class="muted small">${escHtml(t.description || '')}</p>
-        <p class="small" style="margin-top:8px;">Photos: ${t.manifest?.maxPhotos || 6} | Cutouts: ${t.manifest?.cutouts ?? 2}</p>
+      <div class="card-section" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+        <div>
+          <div class="brand-badge">${t.is_builtin ? 'BUILT-IN' : 'CUSTOM'}</div>
+          <h3>${escHtml(t.name)}</h3>
+          <p class="muted small">Slug: <code>${escHtml(t.slug)}</code></p>
+          <p class="muted small" style="margin-top:6px;">${escHtml(t.description || '')}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-sm" onclick="editTemplate('${t.id}')">Edit</button>
+          ${!t.is_builtin ? `<button type="button" class="btn-sm btn-danger" onclick="deleteTemplate('${t.id}')">Delete</button>` : ''}
+        </div>
       </div>
     `).join('');
-    renderMediaSlots();
   }
+
+  window.editTemplate = (id) => {
+    const t = templatesCache.find(x => x.id === id);
+    if (!t) return;
+    document.getElementById('editTplId').value = t.id;
+    document.getElementById('tplFormHeading').textContent = `Edit Template: ${t.name}`;
+    document.getElementById('tName').value = t.name;
+    document.getElementById('tSlug').value = t.slug;
+    document.getElementById('tSlug').disabled = true;
+    document.getElementById('tDesc').value = t.description || '';
+    document.getElementById('tHtml').value = t.html_template || '';
+    document.getElementById('cancelTplEditBtn').classList.remove('hidden');
+  };
+
+  document.getElementById('cancelTplEditBtn').addEventListener('click', () => {
+    document.getElementById('editTplId').value = '';
+    document.getElementById('tplFormHeading').textContent = 'Add New Template';
+    document.getElementById('templateForm').reset();
+    document.getElementById('tSlug').disabled = false;
+    document.getElementById('cancelTplEditBtn').classList.add('hidden');
+  });
+
+  window.deleteTemplate = async (id) => {
+    if (!confirm('Delete this custom template?')) return;
+    try {
+      await api(`/api/templates?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      loadTemplates();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  document.getElementById('templateForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('editTplId').value;
+    try {
+      await api('/api/templates', {
+        method: editId ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          id: editId || undefined,
+          name: document.getElementById('tName').value,
+          slug: document.getElementById('tSlug').value,
+          description: document.getElementById('tDesc').value,
+          manifest: { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
+          html_template: document.getElementById('tHtml').value
+        })
+      });
+      document.getElementById('cancelTplEditBtn').click();
+      await loadTemplates();
+      alert('Template saved!');
+    } catch (err) {
+      alert(err.message);
+    }
+  });
 
   async function loadWishes() {
     const { wishes } = await api('/api/wishes');
@@ -200,158 +291,197 @@ function initAdminApp() {
     loadWishes();
   };
 
-  function getSelectedManifest() {
-    const slug = document.getElementById('wTemplate').value;
-    const tpl = templatesCache.find(t => t.slug === slug);
-    return tpl?.manifest || { maxPhotos: 6, cutouts: 3 };
-  }
-
-  document.getElementById('wTemplate').addEventListener('change', renderMediaSlots);
-
-  function renderMediaSlots() {
-    const manifest = getSelectedManifest();
-    const maxPhotos = manifest.maxPhotos || 6;
-    const maxCutouts = manifest.cutouts ?? 3;
-    document.getElementById('photoSlotCount').textContent = maxPhotos;
-
+  // =========================================================================
+  // UNLIMITED MEDIA BUILDER (Photos, 3D Models, Cutouts, Music)
+  // =========================================================================
+  function renderMediaBuilders() {
+    // 1. Photos
+    document.getElementById('photoTotalCount').textContent = builderPhotos.length;
     const pGrid = document.getElementById('photoSlotsGrid');
-    pGrid.innerHTML = '';
-    for (let i = 0; i < maxPhotos; i++) {
-      const item = builderPhotos[i] || { url: '', caption: '' };
-      const prevUrl = builderPhotoHistory[i] || '';
-      const slot = document.createElement('div');
-      slot.className = 'photo-slot';
-      slot.innerHTML = `
-        <div class="small muted">Photo #${i + 1}</div>
-        ${item.url ? `<img src="${escHtml(item.url)}" class="photo-preview" />` : `<div class="photo-preview">No photo</div>`}
-        <input type="text" placeholder="Caption..." value="${escHtml(item.caption || '')}" onchange="updateCaption(${i}, this.value)" />
-        <div class="slot-actions">
-          <label class="btn-sm" style="cursor:pointer;">
-            ${item.url ? 'Change' : 'Upload'}
-            <input type="file" accept="image/*" style="display:none;" onchange="uploadSlotFile(event, 'photo', ${i})" />
-          </label>
-          ${item.url ? `<button type="button" class="btn-sm" onclick="openLightbox('${escHtml(item.url)}')">Preview</button>` : ''}
-          ${prevUrl ? `<button type="button" class="btn-sm" onclick="restorePrevPhoto(${i})">Restore Prev</button>` : ''}
+    if (!builderPhotos.length) {
+      pGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:12px 0;">No photos added yet. Click <strong>Multi-Upload Photos</strong> to upload as many photos as you like!</div>`;
+    } else {
+      pGrid.innerHTML = builderPhotos.map((item, i) => `
+        <div class="photo-slot">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="small muted">Photo #${i + 1}</span>
+            <div style="display:flex;gap:4px;">
+              ${i > 0 ? `<button type="button" class="btn-sm" title="Move Left" onclick="movePhoto(${i}, -1)">←</button>` : ''}
+              ${i < builderPhotos.length - 1 ? `<button type="button" class="btn-sm" title="Move Right" onclick="movePhoto(${i}, 1)">→</button>` : ''}
+              <button type="button" class="btn-sm btn-danger" onclick="removePhoto(${i})">✕</button>
+            </div>
+          </div>
+          ${item.url ? `<img src="${escHtml(item.url)}" class="photo-preview" />` : `<div class="photo-preview">Empty slot</div>`}
+          <input type="text" placeholder="Caption..." value="${escHtml(item.caption || '')}" onchange="updatePhotoCaption(${i}, this.value)" />
+          <div class="slot-actions">
+            <label class="btn-sm" style="cursor:pointer;">
+              ${item.url ? 'Replace' : 'Upload'}
+              <input type="file" accept="image/*" style="display:none;" onchange="replacePhotoFile(event, ${i})" />
+            </label>
+            ${item.url ? `<button type="button" class="btn-sm" onclick="openLightbox('${escHtml(item.url)}')">Preview</button>` : ''}
+          </div>
         </div>
-      `;
-      pGrid.appendChild(slot);
+      `).join('');
     }
 
+    // 2. 3D Models
+    const mGrid = document.getElementById('models3dGrid');
+    if (!builderModels3d.length) {
+      mGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:8px 0;">No 3D models uploaded yet. Upload <code>.glb</code> or <code>.gltf</code> files for interactive 3D display.</div>`;
+    } else {
+      mGrid.innerHTML = builderModels3d.map((m, i) => `
+        <div class="photo-slot">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="small muted">3D Model #${i + 1}</span>
+            <button type="button" class="btn-sm btn-danger" onclick="remove3dModel(${i})">✕</button>
+          </div>
+          <model-viewer src="${escHtml(m.url)}" auto-rotate camera-controls style="width:100%;height:140px;background:#1e293b;border-radius:8px;"></model-viewer>
+          <input type="text" placeholder="3D Model Label..." value="${escHtml(m.label || '')}" onchange="update3dLabel(${i}, this.value)" />
+        </div>
+      `).join('');
+    }
+
+    // 3. Cutouts
+    document.getElementById('cutoutTotalCount').textContent = builderCutouts.length;
     const cGrid = document.getElementById('cutoutSlotsGrid');
-    cGrid.innerHTML = '';
-    for (let i = 0; i < maxCutouts; i++) {
-      const url = builderCutouts[i] || '';
-      const slot = document.createElement('div');
-      slot.className = 'photo-slot';
-      slot.innerHTML = `
-        <div class="small muted">Cutout #${i + 1}</div>
-        ${url ? `<img src="${escHtml(url)}" class="photo-preview" style="object-fit:contain;" />` : `<div class="photo-preview">Optional PNG</div>`}
-        <div class="slot-actions">
-          <label class="btn-sm" style="cursor:pointer;">
-            ${url ? 'Change' : 'Upload PNG'}
-            <input type="file" accept="image/png,image/webp" style="display:none;" onchange="uploadSlotFile(event, 'cutout', ${i})" />
-          </label>
-          ${url ? `<button type="button" class="btn-sm" onclick="openLightbox('${escHtml(url)}')">Preview</button>` : ''}
+    if (!builderCutouts.length) {
+      cGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:8px 0;">No cutouts uploaded yet.</div>`;
+    } else {
+      cGrid.innerHTML = builderCutouts.map((url, i) => `
+        <div class="photo-slot">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="small muted">Cutout #${i + 1}</span>
+            <button type="button" class="btn-sm btn-danger" onclick="removeCutout(${i})">✕</button>
+          </div>
+          <img src="${escHtml(url)}" class="photo-preview" style="object-fit:contain;" />
+          <div class="slot-actions">
+            <button type="button" class="btn-sm" onclick="openLightbox('${escHtml(url)}')">Preview</button>
+          </div>
         </div>
-      `;
-      cGrid.appendChild(slot);
+      `).join('');
     }
   }
 
-  window.updateCaption = (i, val) => {
-    if (!builderPhotos[i]) builderPhotos[i] = { url: '', caption: '' };
-    builderPhotos[i].caption = val;
+  document.getElementById('addPhotoSlotBtn').addEventListener('click', () => {
+    builderPhotos.push({ url: '', caption: '' });
+    renderMediaBuilders();
+  });
+
+  window.updatePhotoCaption = (i, val) => { if (builderPhotos[i]) builderPhotos[i].caption = val; };
+  window.removePhoto = (i) => { builderPhotos.splice(i, 1); renderMediaBuilders(); };
+  window.movePhoto = (i, dir) => {
+    const j = i + dir;
+    if (j < 0 || j >= builderPhotos.length) return;
+    [builderPhotos[i], builderPhotos[j]] = [builderPhotos[j], builderPhotos[i]];
+    renderMediaBuilders();
   };
 
-  window.openLightbox = (url) => {
-    document.getElementById('lightboxImg').src = url;
-    document.getElementById('lightbox').classList.remove('hidden');
-  };
-
-  window.restorePrevPhoto = (i) => {
-    const prev = builderPhotoHistory[i];
-    if (!prev) return;
-    const current = builderPhotos[i]?.url || '';
-    builderPhotos[i] = { ...(builderPhotos[i] || {}), url: prev };
-    builderPhotoHistory[i] = current;
-    renderMediaSlots();
-  };
-
-  function compressImage(file, keepPng = false) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const maxDim = 1500;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const scale = maxDim / Math.max(width, height);
-          width = Math.round(width * scale);
-          height = Math.round(height * scale);
-        }
-        const c = document.createElement('canvas');
-        c.width = width;
-        c.height = height;
-        c.getContext('2d').drawImage(img, 0, 0, width, height);
-        const mime = keepPng ? 'image/png' : 'image/jpeg';
-        const dataUrl = c.toDataURL(mime, 0.84);
-        resolve({ base64Data: dataUrl.split(',')[1], contentType: mime });
-      };
-      img.onerror = reject;
-      img.src = url;
-    });
-  }
-
-  function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(',')[1]);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  window.uploadSlotFile = async (e, type, index) => {
+  window.replacePhotoFile = async (e, i) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const { base64Data, contentType } = await compressImage(file, type === 'cutout');
-      const { url } = await api('/api/upload', {
-        method: 'POST',
-        body: JSON.stringify({ fileName: file.name, contentType, base64Data, folder: type + 's' })
-      });
-      if (type === 'photo') {
-        if (builderPhotos[index]?.url) builderPhotoHistory[index] = builderPhotos[index].url;
-        builderPhotos[index] = { ...(builderPhotos[index] || {}), url };
-      } else {
-        builderCutouts[index] = url;
-      }
-      renderMediaSlots();
+      const url = await uploadFileToStorage(file, 'photos');
+      builderPhotos[i] = { ...(builderPhotos[i] || {}), url };
+      renderMediaBuilders();
     } catch (err) {
-      alert('Upload failed: ' + err.message);
+      alert('Photo upload failed: ' + err.message);
     }
   };
+
+  document.getElementById('bulkPhotoInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      try {
+        const url = await uploadFileToStorage(file, 'photos');
+        builderPhotos.push({ url, caption: '' });
+        renderMediaBuilders();
+      } catch (err) {
+        alert(`Failed to upload ${file.name}: ${err.message}`);
+      }
+    }
+    e.target.value = '';
+  });
+
+  // 3D Models Handlers
+  window.update3dLabel = (i, val) => { if (builderModels3d[i]) builderModels3d[i].label = val; };
+  window.remove3dModel = (i) => { builderModels3d.splice(i, 1); renderMediaBuilders(); };
+
+  document.getElementById('bulk3dInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      try {
+        const url = await uploadFileToStorage(file, 'models3d');
+        const cleanLabel = file.name.replace(/\.(glb|gltf)$/i, '').replace(/[_-]+/g, ' ');
+        builderModels3d.push({ url, label: cleanLabel });
+        renderMediaBuilders();
+      } catch (err) {
+        alert(`Failed to upload 3D model ${file.name}: ${err.message}`);
+      }
+    }
+    e.target.value = '';
+  });
+
+  // Cutouts Handlers
+  window.removeCutout = (i) => { builderCutouts.splice(i, 1); renderMediaBuilders(); };
+
+  document.getElementById('bulkCutoutInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      try {
+        const url = await uploadFileToStorage(file, 'cutouts');
+        builderCutouts.push(url);
+        renderMediaBuilders();
+      } catch (err) {
+        alert(`Failed to upload cutout ${file.name}: ${err.message}`);
+      }
+    }
+    e.target.value = '';
+  });
+
+  // Music Handlers
+  function syncMusicPreview() {
+    const wrap = document.getElementById('musicPreviewWrap');
+    const audio = document.getElementById('builderAudioPreview');
+    if (builderMusicUrl) {
+      audio.src = builderMusicUrl;
+      wrap.classList.remove('hidden');
+    } else {
+      audio.removeAttribute('src');
+      wrap.classList.add('hidden');
+    }
+  }
 
   document.getElementById('wMusicFile').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 3.5 * 1024 * 1024) {
-      document.getElementById('wMusicStatus').textContent = 'Audio must be under 3.5 MB.';
-      return;
-    }
-    document.getElementById('wMusicStatus').textContent = 'Uploading music...';
+    document.getElementById('wMusicStatus').textContent = 'Uploading audio to storage...';
     try {
-      const base64Data = await fileToBase64(file);
-      const { url } = await api('/api/upload', {
-        method: 'POST',
-        body: JSON.stringify({ fileName: file.name, contentType: file.type || 'audio/mpeg', base64Data, folder: 'music' })
-      });
+      const url = await uploadFileToStorage(file, 'music');
       builderMusicUrl = url;
+      document.getElementById('wMusicUrlInput').value = url;
+      if (!document.getElementById('wMusicTitle').value) {
+        document.getElementById('wMusicTitle').value = file.name.replace(/\.[^/.]+$/, '');
+      }
       document.getElementById('wMusicStatus').textContent = 'Uploaded: ' + file.name;
+      syncMusicPreview();
     } catch (err) {
       document.getElementById('wMusicStatus').textContent = 'Upload failed: ' + err.message;
     }
+  });
+
+  document.getElementById('wMusicUrlInput').addEventListener('input', (e) => {
+    builderMusicUrl = e.target.value.trim();
+    syncMusicPreview();
+  });
+
+  document.getElementById('removeMusicBtn').addEventListener('click', () => {
+    builderMusicUrl = '';
+    document.getElementById('wMusicUrlInput').value = '';
+    document.getElementById('wMusicStatus').textContent = '';
+    syncMusicPreview();
   });
 
   function resetBuilder() {
@@ -360,16 +490,20 @@ function initAdminApp() {
     document.getElementById('wishForm').reset();
     document.getElementById('builderError').classList.add('hidden');
     builderPhotos = [];
-    builderPhotoHistory = {};
     builderCutouts = [];
+    builderModels3d = [];
     builderMusicUrl = '';
     document.getElementById('wMusicStatus').textContent = '';
-    renderMediaSlots();
+    syncMusicPreview();
+    renderMediaBuilders();
   }
 
   window.editWish = (id) => {
     const w = wishesCache.find(x => x.id === id);
     if (!w) return;
+    const c = w.content_config || {};
+    const m = w.media_config || {};
+
     document.getElementById('editWishId').value = w.id;
     document.getElementById('builderHeading').textContent = `Edit Wish: ${w.recipient_name}`;
     document.getElementById('wRecipient').value = w.recipient_name;
@@ -380,18 +514,44 @@ function initAdminApp() {
     document.getElementById('wCurtainTime').value = (w.curtain_open_iso || '').slice(0, 16);
     document.getElementById('wAccent').value = w.theme_config?.accent || '#38bdf8';
     document.getElementById('wSecondary').value = w.theme_config?.secondary || '#818cf8';
-    document.getElementById('wLetterGreeting').value = w.content_config?.letterGreeting || '';
-    document.getElementById('wLetterBody').value = w.content_config?.letterBody || '';
-    document.getElementById('wLetterSign').value = w.content_config?.letterSign || '';
-    document.getElementById('wFinaleTitle').value = w.content_config?.finaleTitle || '';
 
-    builderPhotos = w.media_config?.photos || [];
-    builderPhotoHistory = w.media_config?.photoHistory || {};
-    builderCutouts = w.media_config?.cutouts || [];
-    builderMusicUrl = w.media_config?.musicUrl || '';
+    // Custom Words
+    document.getElementById('txtVaultBadge').value = c.vaultBadge || '';
+    document.getElementById('txtVaultSubtitle').value = c.vaultSubtitle || '';
+    document.getElementById('txtVaultPlaceholder').value = c.vaultPlaceholder || '';
+    document.getElementById('txtVaultBtn').value = c.vaultBtn || '';
+    document.getElementById('txtCurtainBadge').value = c.curtainBadge || '';
+    document.getElementById('txtCurtainHeading').value = c.curtainHeading || '';
+    document.getElementById('txtCurtainReady').value = c.curtainReady || '';
+    document.getElementById('txtCurtainBtn').value = c.curtainBtn || '';
+    document.getElementById('txtHeroBadge').value = c.heroBadge || '';
+    document.getElementById('txtAgeSuffix').value = c.ageSuffix || '';
+    document.getElementById('txtCakeHeading').value = c.cakeHeading || '';
+    document.getElementById('txtCakeSub').value = c.cakeSub || '';
+    document.getElementById('txtMicBtn').value = c.micBtn || '';
+    document.getElementById('txtCakeDone').value = c.cakeDone || '';
+    document.getElementById('txt3dHeading').value = c.models3dHeading || '';
+    document.getElementById('txt3dSub').value = c.models3dSub || '';
+    document.getElementById('txtGalleryHeading').value = c.galleryHeading || '';
+    document.getElementById('txtLetterHeading').value = c.letterHeading || '';
+    document.getElementById('txtSealText').value = c.sealText || '';
+
+    document.getElementById('wLetterGreeting').value = c.letterGreeting || '';
+    document.getElementById('wLetterBody').value = c.letterBody || '';
+    document.getElementById('wLetterSign').value = c.letterSign || '';
+    document.getElementById('wFinaleTitle').value = c.finaleTitle || '';
+
+    builderPhotos = Array.isArray(m.photos) ? [...m.photos] : [];
+    builderCutouts = Array.isArray(m.cutouts) ? [...m.cutouts] : [];
+    builderModels3d = Array.isArray(m.models3d) ? [...m.models3d] : [];
+    builderMusicUrl = m.musicUrl || '';
+    document.getElementById('wMusicTitle').value = m.musicTitle || '';
+    document.getElementById('wMusicUrlInput').value = builderMusicUrl;
     document.getElementById('wMusicStatus').textContent = builderMusicUrl ? 'Music attached' : '';
+    syncMusicPreview();
+
     document.getElementById('builderError').classList.add('hidden');
-    renderMediaSlots();
+    renderMediaBuilders();
     document.querySelector('[data-tab="builder"]').click();
   };
 
@@ -417,16 +577,36 @@ function initAdminApp() {
         bg: '#020617'
       },
       content_config: {
+        vaultBadge: document.getElementById('txtVaultBadge').value.trim(),
+        vaultSubtitle: document.getElementById('txtVaultSubtitle').value.trim(),
+        vaultPlaceholder: document.getElementById('txtVaultPlaceholder').value.trim(),
+        vaultBtn: document.getElementById('txtVaultBtn').value.trim(),
+        curtainBadge: document.getElementById('txtCurtainBadge').value.trim(),
+        curtainHeading: document.getElementById('txtCurtainHeading').value.trim(),
+        curtainReady: document.getElementById('txtCurtainReady').value.trim(),
+        curtainBtn: document.getElementById('txtCurtainBtn').value.trim(),
+        heroBadge: document.getElementById('txtHeroBadge').value.trim(),
+        ageSuffix: document.getElementById('txtAgeSuffix').value.trim(),
+        cakeHeading: document.getElementById('txtCakeHeading').value.trim(),
+        cakeSub: document.getElementById('txtCakeSub').value.trim(),
+        micBtn: document.getElementById('txtMicBtn').value.trim(),
+        cakeDone: document.getElementById('txtCakeDone').value.trim(),
+        models3dHeading: document.getElementById('txt3dHeading').value.trim(),
+        models3dSub: document.getElementById('txt3dSub').value.trim(),
+        galleryHeading: document.getElementById('txtGalleryHeading').value.trim(),
+        letterHeading: document.getElementById('txtLetterHeading').value.trim(),
+        sealText: document.getElementById('txtSealText').value.trim(),
         letterGreeting: document.getElementById('wLetterGreeting').value,
         letterBody: document.getElementById('wLetterBody').value,
         letterSign: document.getElementById('wLetterSign').value,
         finaleTitle: document.getElementById('wFinaleTitle').value
       },
       media_config: {
-        photos: builderPhotos,
-        photoHistory: builderPhotoHistory,
-        cutouts: builderCutouts,
-        musicUrl: builderMusicUrl
+        photos: builderPhotos.filter(p => p && p.url),
+        cutouts: builderCutouts.filter(Boolean),
+        models3d: builderModels3d.filter(m => m && m.url),
+        musicUrl: builderMusicUrl,
+        musicTitle: document.getElementById('wMusicTitle').value.trim()
       }
     };
 
@@ -439,33 +619,6 @@ function initAdminApp() {
       errBox.classList.remove('hidden');
     } finally {
       saveBtn.disabled = false;
-    }
-  });
-
-  document.getElementById('templateForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await api('/api/templates', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: document.getElementById('tName').value,
-          slug: document.getElementById('tSlug').value,
-          description: document.getElementById('tDesc').value,
-          manifest: {
-            minPhotos: 1,
-            maxPhotos: Number(document.getElementById('tMaxPhotos').value),
-            cutouts: Number(document.getElementById('tCutouts').value),
-            hasMusic: true,
-            hasLetter: true
-          },
-          html_template: document.getElementById('tHtml').value
-        })
-      });
-      e.target.reset();
-      loadTemplates();
-      alert('Template uploaded!');
-    } catch (err) {
-      alert(err.message);
     }
   });
 
@@ -551,7 +704,8 @@ function initAdminApp() {
 // =========================================================================
 function initWishApp(slug) {
   document.title = 'A Special Birthday Wish ✨';
-  document.getElementById('view-wish').classList.remove('hidden');
+  const wrapper = document.getElementById('view-wish');
+  wrapper.classList.remove('hidden');
 
   const canvas = document.getElementById('skyCanvas');
   const ctx = canvas.getContext('2d');
@@ -620,7 +774,13 @@ function initWishApp(slug) {
       const res = await fetch(`/api/public-wish?slug=${encodeURIComponent(slug)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Not found');
+      const c = data.meta.content_config || {};
       document.getElementById('vaultName').textContent = `For ${data.meta.recipient_name} ✨`;
+      if (c.vaultBadge) document.getElementById('rVaultBadge').textContent = c.vaultBadge;
+      if (c.vaultSubtitle) document.getElementById('rVaultSub').textContent = c.vaultSubtitle;
+      if (c.vaultPlaceholder) document.getElementById('passcodeInput').placeholder = c.vaultPlaceholder;
+      if (c.vaultBtn) document.getElementById('rVaultBtn').textContent = c.vaultBtn;
+
       if (data.meta.theme_config?.accent) document.documentElement.style.setProperty('--accent', data.meta.theme_config.accent);
       if (data.meta.theme_config?.secondary) document.documentElement.style.setProperty('--secondary', data.meta.theme_config.secondary);
     } catch {
@@ -658,22 +818,29 @@ function initWishApp(slug) {
       return;
     }
 
-    if (wish.template_slug === 'polaroid-scrapbook-10') {
+    const c = wish.content_config || {};
+    if (wish.template_slug === 'polaroid-scrapbook') {
       document.body.classList.add('polaroid-mode');
+    } else if (wish.template_slug === 'royal-velvet-gold') {
+      wrapper.classList.add('theme-royal');
     }
 
     document.getElementById('vaultStage').classList.add('hidden');
     const curtainStage = document.getElementById('curtainStage');
     curtainStage.classList.remove('hidden');
 
+    if (c.curtainBadge) document.getElementById('rCurtainBadge').textContent = c.curtainBadge;
+    if (c.curtainHeading) document.getElementById('rCurtainHeading').textContent = c.curtainHeading;
+
     const unlockTime = new Date(wish.curtain_open_iso || Date.now()).getTime();
     const openBtn = document.getElementById('openCurtainBtn');
     const timerEl = document.getElementById('countdownTimer');
+    openBtn.textContent = c.curtainBtn || 'Open Curtains ✨';
 
     const updateTimer = () => {
       const diff = unlockTime - Date.now();
       if (diff <= 0) {
-        timerEl.textContent = 'It is time! ✨';
+        timerEl.textContent = c.curtainReady || 'It is time! ✨';
         openBtn.classList.remove('hidden');
         return true;
       }
@@ -697,8 +864,13 @@ function initWishApp(slug) {
   }
 
   function renderWishContent(wish) {
+    const c = wish.content_config || {};
+    const m = wish.media_config || {};
+
+    document.getElementById('rHeroBadge').textContent = c.heroBadge || 'HAPPY BIRTHDAY';
     document.getElementById('heroName').textContent = wish.recipient_name;
 
+    const ageSuffix = c.ageSuffix || 'of Shining Bright';
     const birth = new Date(wish.birthdate || '2005-01-01T00:00:00').getTime();
     const tickAge = () => {
       const sec = Math.max(0, Math.floor((Date.now() - birth) / 1000));
@@ -707,32 +879,41 @@ function initWishApp(slug) {
       const hrs = Math.floor((sec % 86400) / 3600);
       const mins = Math.floor((sec % 3600) / 60);
       const s = sec % 60;
-      document.getElementById('ageCounter').textContent = `${yrs}y • ${days}d • ${hrs}h • ${mins}m • ${s}s of Shining Bright`;
+      document.getElementById('ageCounter').textContent = `${yrs}y • ${days}d • ${hrs}h • ${mins}m • ${s}s ${ageSuffix}`;
     };
     tickAge();
     setInterval(tickAge, 1000);
 
-    if (wish.media_config?.musicUrl) {
+    // Music
+    if (m.musicUrl) {
       const dock = document.getElementById('musicDock');
       const audio = document.getElementById('bgAudio');
       const btn = document.getElementById('musicToggleBtn');
+      const label = m.musicTitle ? `🎵 ${m.musicTitle}` : '🎵 Play Music';
+      btn.textContent = label;
       dock.style.display = 'block';
-      audio.src = wish.media_config.musicUrl;
-      audio.play().then(() => { btn.textContent = '⏸ Pause Music'; }).catch(() => {});
+      audio.src = m.musicUrl;
+      audio.play().then(() => { btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }).catch(() => {});
       btn.addEventListener('click', () => {
-        if (audio.paused) { audio.play(); btn.textContent = '⏸ Pause Music'; }
-        else { audio.pause(); btn.textContent = '🎵 Play Music'; }
+        if (audio.paused) { audio.play(); btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }
+        else { audio.pause(); btn.textContent = label; }
       });
     }
+
+    // Cake
+    document.getElementById('rCakeHeading').textContent = c.cakeHeading || 'Make a Wish & Blow Out the Candles 🎂';
+    document.getElementById('rCakeSub').textContent = c.cakeSub || 'Tap the candles or use your microphone to blow them out!';
+    document.getElementById('micBlowBtn').textContent = c.micBtn || '🎤 Blow Candles (Mic)';
+    const cakeDoneMsg = c.cakeDone || '🎉 All candles blown out! May your wish come true!';
 
     const row = document.getElementById('candlesRow');
     row.innerHTML = '';
     for (let i = 0; i < 5; i++) {
-      const c = document.createElement('div');
-      c.className = 'candle';
-      c.innerHTML = '<div class="flame"></div>';
-      c.addEventListener('click', () => { c.classList.add('out'); checkCandles(); });
-      row.appendChild(c);
+      const candle = document.createElement('div');
+      candle.className = 'candle';
+      candle.innerHTML = '<div class="flame"></div>';
+      candle.addEventListener('click', () => { candle.classList.add('out'); checkCandles(cakeDoneMsg); });
+      row.appendChild(candle);
     }
 
     document.getElementById('micBlowBtn').addEventListener('click', async () => {
@@ -747,8 +928,8 @@ function initWishApp(slug) {
           analyser.getByteFrequencyData(data);
           const avg = data.reduce((a, b) => a + b, 0) / data.length;
           if (avg > 42) {
-            document.querySelectorAll('.candle').forEach(c => c.classList.add('out'));
-            checkCandles();
+            document.querySelectorAll('.candle').forEach(x => x.classList.add('out'));
+            checkCandles(cakeDoneMsg);
             stream.getTracks().forEach(t => t.stop());
             return;
           }
@@ -760,26 +941,47 @@ function initWishApp(slug) {
       }
     });
 
-    const cutouts = (wish.media_config?.cutouts || []).filter(Boolean);
+    // 3D Models
+    const models = (m.models3d || []).filter(x => x && x.url);
+    if (models.length) {
+      document.getElementById('r3dHeading').textContent = c.models3dHeading || 'Interactive 3D Keepsakes 🧊';
+      document.getElementById('r3dSub').textContent = c.models3dSub || 'Drag to rotate • Pinch or scroll to zoom';
+      const sec3d = document.getElementById('models3dSection');
+      sec3d.classList.remove('hidden');
+      document.getElementById('models3dShowcase').innerHTML = models.map(mod => `
+        <div class="model-card">
+          <model-viewer src="${escHtml(mod.url)}" auto-rotate camera-controls shadow-intensity="1"></model-viewer>
+          ${mod.label ? `<p>${escHtml(mod.label)}</p>` : ''}
+        </div>
+      `).join('');
+    }
+
+    // Cutouts
+    const cutouts = (m.cutouts || []).filter(Boolean);
     if (cutouts.length) {
       const anims = ['cutout-comet', 'cutout-crown', 'cutout-ribbon'];
       const sec = document.getElementById('cutoutsSection');
       sec.classList.remove('hidden');
-      sec.innerHTML = cutouts.map((url, idx) => `<img src="${url}" class="${anims[idx % anims.length]}" alt="Cutout" />`).join('');
+      sec.innerHTML = cutouts.map((url, idx) => `<img src="${escHtml(url)}" class="${anims[idx % anims.length]}" alt="Cutout" />`).join('');
     }
 
-    const photos = (wish.media_config?.photos || []).filter(p => p && p.url);
+    // Unlimited Photos
+    document.getElementById('rGalleryHeading').textContent = c.galleryHeading || 'Cherished Memories ✨';
+    const photos = (m.photos || []).filter(p => p && p.url);
     document.getElementById('photoGallery').innerHTML = photos.map(p => `
-      <div class="photo-card">
-        <img src="${p.url}" alt="Memory" loading="lazy" />
+      <div class="photo-card" onclick="openLightbox('${escHtml(p.url)}')">
+        <img src="${escHtml(p.url)}" alt="Memory" loading="lazy" />
         ${p.caption ? `<p>${escHtml(p.caption)}</p>` : ''}
       </div>
     `).join('');
 
-    document.getElementById('letterGreeting').textContent = wish.content_config?.letterGreeting || `Dearest ${wish.recipient_name},`;
-    document.getElementById('letterBody').textContent = wish.content_config?.letterBody || 'Wishing you the most magical birthday filled with joy and laughter!';
-    document.getElementById('letterSign').textContent = wish.content_config?.letterSign || 'With love ✨';
-    document.getElementById('finaleTitle').textContent = wish.content_config?.finaleTitle || `Happy Birthday ${wish.recipient_name} 👑`;
+    // Letter & Finale
+    document.getElementById('rLetterHeading').textContent = c.letterHeading || 'A Sealed Letter For You 💌';
+    document.getElementById('waxSeal').textContent = c.sealText || 'TAP TO OPEN';
+    document.getElementById('letterGreeting').textContent = c.letterGreeting || `Dearest ${wish.recipient_name},`;
+    document.getElementById('letterBody').textContent = c.letterBody || 'Wishing you the most magical birthday filled with joy and laughter!';
+    document.getElementById('letterSign').textContent = c.letterSign || 'With love ✨';
+    document.getElementById('finaleTitle').textContent = c.finaleTitle || `Happy Birthday ${wish.recipient_name} 👑`;
 
     document.getElementById('waxSeal').addEventListener('click', () => {
       document.getElementById('waxSeal').classList.add('hidden');
@@ -788,10 +990,10 @@ function initWishApp(slug) {
     });
   }
 
-  function checkCandles() {
+  function checkCandles(doneMsg) {
     const remaining = document.querySelectorAll('.candle:not(.out)').length;
     if (remaining === 0) {
-      document.getElementById('cakeStatus').textContent = '🎉 All candles blown out! May your wish come true!';
+      document.getElementById('cakeStatus').textContent = doneMsg;
       celebrateFireworks(6);
     }
   }
