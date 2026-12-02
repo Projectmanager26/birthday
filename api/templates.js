@@ -2,10 +2,43 @@ const {
   getSupabaseAdmin, getQueryParams, getJsonBody, sendJson, requireAuth
 } = require('./_lib/security');
 
+const BUILTIN_TEMPLATES = [
+  {
+    slug: 'velvet-theater-gala',
+    name: 'Velvet Theater Gala (Classic Curtain)',
+    description: 'Classic midnight theater stage with smooth-opening curtains, starfield & moon, fireworks, candle-blowing cake, unlimited photos, 3D models & sealed letter.',
+    manifest: { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
+    is_builtin: true
+  },
+  {
+    slug: 'cosmic-moon-3d',
+    name: 'Cosmic Moon Gala 3D',
+    description: 'Deep space neon sky with moon glow, fireworks, interactive candle cake, unlimited photos, 3D models & sealed letter.',
+    manifest: { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
+    is_builtin: true
+  },
+  {
+    slug: 'polaroid-scrapbook',
+    name: 'Polaroid Scrapbook Gallery',
+    description: 'Tilted Polaroid memory cards with unlimited photos, 3D keepsake models, floating cutouts & sealed letter.',
+    manifest: { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
+    is_builtin: true
+  },
+  {
+    slug: 'royal-velvet-gold',
+    name: 'Royal Velvet & Gold',
+    description: 'Rich crimson & champagne gold celebration stage with unlimited photos, 3D models & sealed letter.',
+    manifest: { allowUnlimitedPhotos: true, allow3DModels: true, hasMusic: true, hasLetter: true },
+    is_builtin: true
+  }
+];
+
 module.exports = async function handler(req, res) {
   try {
     const supabase = getSupabaseAdmin();
     const query = getQueryParams(req);
+
+    await supabase.from('templates').upsert(BUILTIN_TEMPLATES, { onConflict: 'slug', ignoreDuplicates: true });
 
     if (req.method === 'GET') {
       const { data, error } = await supabase

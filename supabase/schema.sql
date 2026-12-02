@@ -1,6 +1,6 @@
 -- ============================================================================
--- Celestial Wish v5 - Complete Supabase Schema, RLS & Super Admin Seed
--- Safe to run on both fresh and existing v4 databases!
+-- Celestial Wish v6 - Complete Supabase Schema, RLS & Super Admin Seed
+-- Safe to run on both fresh and existing databases!
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -36,7 +36,7 @@ create table if not exists public.wishes (
   curtain_open_iso text,
   passcode_hash text not null,
   passcode_salt text not null,
-  template_slug text not null default 'cosmic-moon-3d',
+  template_slug text not null default 'velvet-theater-gala',
   theme_config jsonb not null default '{"accent":"#38bdf8","secondary":"#818cf8","bg":"#020617"}'::jsonb,
   content_config jsonb not null default '{}'::jsonb,
   media_config jsonb not null default '{"photos":[],"cutouts":[],"models3d":[],"musicUrl":"","musicTitle":""}'::jsonb,
@@ -70,23 +70,30 @@ create policy "read_templates_public" on public.templates
 insert into public.templates (slug, name, description, manifest, is_builtin)
 values
   (
+    'velvet-theater-gala',
+    'Velvet Theater Gala (Classic Curtain)',
+    'Classic midnight theater stage with smooth-opening curtains, starfield & moon, fireworks, candle-blowing cake, unlimited photos, 3D models & sealed letter.',
+    '{"allowUnlimitedPhotos":true,"allow3DModels":true,"hasMusic":true,"hasLetter":true}'::jsonb,
+    true
+  ),
+  (
     'cosmic-moon-3d',
     'Cosmic Moon Gala 3D',
-    'Velvet theater curtains, starfield & moon, fireworks, interactive candle-blowing cake, unlimited photos, 3D models (.glb/.gltf), animated cutouts & sealed letter.',
+    'Deep space neon sky with moon glow, fireworks, interactive candle cake, unlimited photos, 3D models & sealed letter.',
     '{"allowUnlimitedPhotos":true,"allow3DModels":true,"hasMusic":true,"hasLetter":true}'::jsonb,
     true
   ),
   (
     'polaroid-scrapbook',
     'Polaroid Scrapbook Gallery',
-    'Tilted Polaroid memory board with unlimited photos, 3D keepsake models, floating cutouts, custom music & sealed letter.',
+    'Tilted Polaroid memory cards with unlimited photos, 3D keepsake models, floating cutouts & sealed letter.',
     '{"allowUnlimitedPhotos":true,"allow3DModels":true,"hasMusic":true,"hasLetter":true}'::jsonb,
     true
   ),
   (
     'royal-velvet-gold',
     'Royal Velvet & Gold',
-    'Warm champagne gold & crimson stage theme with unlimited photos, 3D showcase, custom music & letter.',
+    'Rich crimson & champagne gold celebration stage with unlimited photos, 3D models & sealed letter.',
     '{"allowUnlimitedPhotos":true,"allow3DModels":true,"hasMusic":true,"hasLetter":true}'::jsonb,
     true
   )

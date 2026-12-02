@@ -1,3 +1,5 @@
+const urlParams = new URLSearchParams(window.location.search);
+const isPreviewEmbed = urlParams.get('preview') === '1';
 const rawPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
 
 function escHtml(str) {
@@ -12,7 +14,9 @@ window.openLightbox = (url) => {
   document.getElementById('lightbox').classList.remove('hidden');
 };
 
-if (!rawPath) {
+if (isPreviewEmbed) {
+  initPreviewFrame();
+} else if (!rawPath) {
   document.getElementById('view-portal').classList.remove('hidden');
   document.getElementById('portalForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -25,9 +29,6 @@ if (!rawPath) {
   initWishApp(rawPath);
 }
 
-// =========================================================================
-// STUDIO ADMIN / USER DASHBOARD
-// =========================================================================
 function initAdminApp() {
   document.title = 'Celestial Wish — Studio Dashboard';
   let token = localStorage.getItem('cw_token') || null;
@@ -35,11 +36,107 @@ function initAdminApp() {
   let templatesCache = [];
   let wishesCache = [];
 
-  // Dynamic unlimited arrays
-  let builderPhotos = [];       // [{ url, caption }]
-  let builderCutouts = [];      // [url]
-  let builderModels3d = [];     // [{ url, label }]
+  let builderPhotos = [];
+  let builderCutouts = [];
+  let builderModels3d = [];
   let builderMusicUrl = '';
+
+  function collectDraftWish(replayCurtain = false) {
+    return {
+      slug: document.getElementById('wSlug').value.trim() || 'preview',
+      recipient_name: document.getElementById('wRecipient').value.trim() || 'Birthday Star',
+      birthdate: document.getElementById('wBirthdate').value || '2005-01-01T00:00:00',
+      curtain_open_iso: document.getElementById('wCurtainTime').value || new Date().toISOString(),
+      template_slug: document.getElementById('wTemplate').value || 'velvet-theater-gala',
+      theme_config: {
+        accent: document.getElementById('wAccent').value || '#38bdf8',
+        secondary: document.getElementById('wSecondary').value || '#818cf8',
+        bg: '#020617'
+      },
+      content_config: {
+        vaultBadge: document.getElementById('txtVaultBadge').value.trim(),
+        vaultSubtitle: document.getElementById('txtVaultSubtitle').value.trim(),
+        vaultPlaceholder: document.getElementById('txtVaultPlaceholder').value.trim(),
+        vaultBtn: document.getElementById('txtVaultBtn').value.trim(),
+        curtainBadge: document.getElementById('txtCurtainBadge').value.trim(),
+        curtainHeading: document.getElementById('txtCurtainHeading').value.trim(),
+        curtainReady: document.getElementById('txtCurtainReady').value.trim(),
+        curtainBtn: document.getElementById('txtCurtainBtn').value.trim(),
+        heroBadge: document.getElementById('txtHeroBadge').value.trim(),
+        ageSuffix: document.getElementById('txtAgeSuffix').value.trim(),
+        cakeHeading: document.getElementById('txtCakeHeading').value.trim(),
+        cakeSub: document.getElementById('txtCakeSub').value.trim(),
+        micBtn: document.getElementById('txtMicBtn').value.trim(),
+        cakeDone: document.getElementById('txtCakeDone').value.trim(),
+        models3dHeading: document.getElementById('txt3dHeading').value.trim(),
+        models3dSub: document.getElementById('txt3dSub').value.trim(),
+        galleryHeading: document.getElementById('txtGalleryHeading').value.trim(),
+        letterHeading: document.getElementById('txtLetterHeading').value.trim(),
+        sealText: document.getElementById('txtSealText').value.trim(),
+        letterGreeting: document.getElementById('wLetterGreeting').value,
+        letterBody: document.getElementById('wLetterBody').value,
+        letterSign: document.getElementById('wLetterSign').value,
+        finaleTitle: document.getElementById('wFinaleTitle').value
+      },
+      media_config: {
+        photos: builderPhotos.filter(p => p && p.url),
+        cutouts: builderCutouts.filter(Boolean),
+        models3d: builderModels3d.filter(m => m && m.url),
+        musicUrl: builderMusicUrl,
+        musicTitle: document.getElementById('wMusicTitle').value.trim()
+      },
+      _replayCurtain: replayCurtain
+    };
+  }
+
+  function pushLivePreview(replayCurtain = false) {
+    const draft = collectDraftWish(replayCurtain);
+    const frame = document.getElementById('livePreviewFrame');
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: 'CW_PREVIEW_UPDATE', wish: draft }, '*');
+    }
+    const modal = document.getElementById('fullPreviewModal');
+    const modalFrame = document.getElementById('fullPreviewFrame');
+    if (modal && !modal.classList.contains('hidden') && modalFrame.contentWindow) {
+      modalFrame.contentWindow.postMessage({ type: 'CW_PREVIEW_UPDATE', wish: draft }, '*');
+    }
+  }
+
+  function setupLivePreviewControls() {
+    const liveFrame = document.getElementById('livePreviewFrame');
+    liveFrame.src = '/?preview=1';
+    liveFrame.addEventListener('load', () => pushLivePreview(false));
+
+    document.getElementById('wishForm').addEventListener('input', () => pushLivePreview(false));
+    document.getElementById('wishForm').addEventListener('change', () => pushLivePreview(false));
+
+    document.getElementById('previewReplayCurtainBtn').addEventListener('click', () => {
+      pushLivePreview(true);
+    });
+
+    document.getElementById('openFullPreviewBtn').addEventListener('click', () => {
+      const modal = document.getElementById('fullPreviewModal');
+      const modalFrame = document.getElementById('fullPreviewFrame');
+      modal.classList.remove('hidden');
+      modalFrame.src = '/?preview=1';
+      modalFrame.onload = () => pushLivePreview(true);
+    });
+
+    document.getElementById('modalReplayCurtainBtn').addEventListener('click', () => {
+      const modalFrame = document.getElementById('fullPreviewFrame');
+      if (modalFrame.contentWindow) {
+        modalFrame.contentWindow.postMessage({ type: 'CW_PREVIEW_UPDATE', wish: collectDraftWish(true) }, '*');
+      }
+    });
+
+    document.getElementById('closeFullPreviewBtn').addEventListener('click', () => {
+      document.getElementById('fullPreviewModal').classList.add('hidden');
+    });
+
+    document.getElementById('previewExpandBtn').addEventListener('click', () => {
+      document.getElementById('openFullPreviewBtn').click();
+    });
+  }
 
   async function api(path, options = {}) {
     const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
@@ -57,7 +154,6 @@ function initAdminApp() {
     return data;
   }
 
-  // Direct Signed Storage Upload (supports large MP3s, 3D .glb/.gltf models, and HD images)
   async function uploadFileToStorage(file, folder) {
     const signRes = await api('/api/upload', {
       method: 'POST',
@@ -145,6 +241,7 @@ function initAdminApp() {
       ? '<option value="admin">Admin</option><option value="user">User</option>'
       : '<option value="user">User</option>';
 
+    setupLivePreviewControls();
     await Promise.all([loadTemplates(), loadWishes()]);
     if (currentUser.role !== 'user') loadUsers();
   }
@@ -155,6 +252,7 @@ function initAdminApp() {
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
       btn.classList.add('active');
       document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+      if (btn.dataset.tab === 'builder') pushLivePreview(false);
     });
   });
 
@@ -291,28 +389,24 @@ function initAdminApp() {
     loadWishes();
   };
 
-  // =========================================================================
-  // UNLIMITED MEDIA BUILDER (Photos, 3D Models, Cutouts, Music)
-  // =========================================================================
   function renderMediaBuilders() {
-    // 1. Photos
     document.getElementById('photoTotalCount').textContent = builderPhotos.length;
     const pGrid = document.getElementById('photoSlotsGrid');
     if (!builderPhotos.length) {
-      pGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:12px 0;">No photos added yet. Click <strong>Multi-Upload Photos</strong> to upload as many photos as you like!</div>`;
+      pGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:8px 0;">No photos added yet. Use <strong>Multi-Upload Photos</strong> to add unlimited photos.</div>`;
     } else {
       pGrid.innerHTML = builderPhotos.map((item, i) => `
         <div class="photo-slot">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="small muted">Photo #${i + 1}</span>
             <div style="display:flex;gap:4px;">
-              ${i > 0 ? `<button type="button" class="btn-sm" title="Move Left" onclick="movePhoto(${i}, -1)">←</button>` : ''}
-              ${i < builderPhotos.length - 1 ? `<button type="button" class="btn-sm" title="Move Right" onclick="movePhoto(${i}, 1)">→</button>` : ''}
+              ${i > 0 ? `<button type="button" class="btn-sm" onclick="movePhoto(${i}, -1)">←</button>` : ''}
+              ${i < builderPhotos.length - 1 ? `<button type="button" class="btn-sm" onclick="movePhoto(${i}, 1)">→</button>` : ''}
               <button type="button" class="btn-sm btn-danger" onclick="removePhoto(${i})">✕</button>
             </div>
           </div>
           ${item.url ? `<img src="${escHtml(item.url)}" class="photo-preview" />` : `<div class="photo-preview">Empty slot</div>`}
-          <input type="text" placeholder="Caption..." value="${escHtml(item.caption || '')}" onchange="updatePhotoCaption(${i}, this.value)" />
+          <input type="text" placeholder="Caption..." value="${escHtml(item.caption || '')}" oninput="updatePhotoCaption(${i}, this.value)" />
           <div class="slot-actions">
             <label class="btn-sm" style="cursor:pointer;">
               ${item.url ? 'Replace' : 'Upload'}
@@ -324,10 +418,9 @@ function initAdminApp() {
       `).join('');
     }
 
-    // 2. 3D Models
     const mGrid = document.getElementById('models3dGrid');
     if (!builderModels3d.length) {
-      mGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:8px 0;">No 3D models uploaded yet. Upload <code>.glb</code> or <code>.gltf</code> files for interactive 3D display.</div>`;
+      mGrid.innerHTML = `<div class="muted small" style="grid-column:1/-1;padding:8px 0;">No 3D models uploaded yet. Upload <code>.glb</code> or <code>.gltf</code> files.</div>`;
     } else {
       mGrid.innerHTML = builderModels3d.map((m, i) => `
         <div class="photo-slot">
@@ -335,13 +428,12 @@ function initAdminApp() {
             <span class="small muted">3D Model #${i + 1}</span>
             <button type="button" class="btn-sm btn-danger" onclick="remove3dModel(${i})">✕</button>
           </div>
-          <model-viewer src="${escHtml(m.url)}" auto-rotate camera-controls style="width:100%;height:140px;background:#1e293b;border-radius:8px;"></model-viewer>
-          <input type="text" placeholder="3D Model Label..." value="${escHtml(m.label || '')}" onchange="update3dLabel(${i}, this.value)" />
+          <model-viewer src="${escHtml(m.url)}" auto-rotate camera-controls style="width:100%;height:130px;background:#1e293b;border-radius:8px;"></model-viewer>
+          <input type="text" placeholder="3D Model Label..." value="${escHtml(m.label || '')}" oninput="update3dLabel(${i}, this.value)" />
         </div>
       `).join('');
     }
 
-    // 3. Cutouts
     document.getElementById('cutoutTotalCount').textContent = builderCutouts.length;
     const cGrid = document.getElementById('cutoutSlotsGrid');
     if (!builderCutouts.length) {
@@ -360,6 +452,7 @@ function initAdminApp() {
         </div>
       `).join('');
     }
+    pushLivePreview(false);
   }
 
   document.getElementById('addPhotoSlotBtn').addEventListener('click', () => {
@@ -367,7 +460,7 @@ function initAdminApp() {
     renderMediaBuilders();
   });
 
-  window.updatePhotoCaption = (i, val) => { if (builderPhotos[i]) builderPhotos[i].caption = val; };
+  window.updatePhotoCaption = (i, val) => { if (builderPhotos[i]) { builderPhotos[i].caption = val; pushLivePreview(false); } };
   window.removePhoto = (i) => { builderPhotos.splice(i, 1); renderMediaBuilders(); };
   window.movePhoto = (i, dir) => {
     const j = i + dir;
@@ -403,8 +496,7 @@ function initAdminApp() {
     e.target.value = '';
   });
 
-  // 3D Models Handlers
-  window.update3dLabel = (i, val) => { if (builderModels3d[i]) builderModels3d[i].label = val; };
+  window.update3dLabel = (i, val) => { if (builderModels3d[i]) { builderModels3d[i].label = val; pushLivePreview(false); } };
   window.remove3dModel = (i) => { builderModels3d.splice(i, 1); renderMediaBuilders(); };
 
   document.getElementById('bulk3dInput').addEventListener('change', async (e) => {
@@ -423,7 +515,6 @@ function initAdminApp() {
     e.target.value = '';
   });
 
-  // Cutouts Handlers
   window.removeCutout = (i) => { builderCutouts.splice(i, 1); renderMediaBuilders(); };
 
   document.getElementById('bulkCutoutInput').addEventListener('change', async (e) => {
@@ -441,7 +532,6 @@ function initAdminApp() {
     e.target.value = '';
   });
 
-  // Music Handlers
   function syncMusicPreview() {
     const wrap = document.getElementById('musicPreviewWrap');
     const audio = document.getElementById('builderAudioPreview');
@@ -452,6 +542,7 @@ function initAdminApp() {
       audio.removeAttribute('src');
       wrap.classList.add('hidden');
     }
+    pushLivePreview(false);
   }
 
   document.getElementById('wMusicFile').addEventListener('change', async (e) => {
@@ -515,7 +606,6 @@ function initAdminApp() {
     document.getElementById('wAccent').value = w.theme_config?.accent || '#38bdf8';
     document.getElementById('wSecondary').value = w.theme_config?.secondary || '#818cf8';
 
-    // Custom Words
     document.getElementById('txtVaultBadge').value = c.vaultBadge || '';
     document.getElementById('txtVaultSubtitle').value = c.vaultSubtitle || '';
     document.getElementById('txtVaultPlaceholder').value = c.vaultPlaceholder || '';
@@ -563,51 +653,18 @@ function initAdminApp() {
     saveBtn.disabled = true;
 
     const id = document.getElementById('editWishId').value;
+    const draft = collectDraftWish(false);
     const payload = {
       id: id || undefined,
-      recipient_name: document.getElementById('wRecipient').value.trim(),
-      slug: document.getElementById('wSlug').value.trim(),
+      recipient_name: draft.recipient_name,
+      slug: draft.slug,
       passcode: document.getElementById('wPasscode').value,
-      template_slug: document.getElementById('wTemplate').value,
-      birthdate: document.getElementById('wBirthdate').value || '2005-01-01T00:00:00',
-      curtain_open_iso: document.getElementById('wCurtainTime').value || new Date().toISOString(),
-      theme_config: {
-        accent: document.getElementById('wAccent').value,
-        secondary: document.getElementById('wSecondary').value,
-        bg: '#020617'
-      },
-      content_config: {
-        vaultBadge: document.getElementById('txtVaultBadge').value.trim(),
-        vaultSubtitle: document.getElementById('txtVaultSubtitle').value.trim(),
-        vaultPlaceholder: document.getElementById('txtVaultPlaceholder').value.trim(),
-        vaultBtn: document.getElementById('txtVaultBtn').value.trim(),
-        curtainBadge: document.getElementById('txtCurtainBadge').value.trim(),
-        curtainHeading: document.getElementById('txtCurtainHeading').value.trim(),
-        curtainReady: document.getElementById('txtCurtainReady').value.trim(),
-        curtainBtn: document.getElementById('txtCurtainBtn').value.trim(),
-        heroBadge: document.getElementById('txtHeroBadge').value.trim(),
-        ageSuffix: document.getElementById('txtAgeSuffix').value.trim(),
-        cakeHeading: document.getElementById('txtCakeHeading').value.trim(),
-        cakeSub: document.getElementById('txtCakeSub').value.trim(),
-        micBtn: document.getElementById('txtMicBtn').value.trim(),
-        cakeDone: document.getElementById('txtCakeDone').value.trim(),
-        models3dHeading: document.getElementById('txt3dHeading').value.trim(),
-        models3dSub: document.getElementById('txt3dSub').value.trim(),
-        galleryHeading: document.getElementById('txtGalleryHeading').value.trim(),
-        letterHeading: document.getElementById('txtLetterHeading').value.trim(),
-        sealText: document.getElementById('txtSealText').value.trim(),
-        letterGreeting: document.getElementById('wLetterGreeting').value,
-        letterBody: document.getElementById('wLetterBody').value,
-        letterSign: document.getElementById('wLetterSign').value,
-        finaleTitle: document.getElementById('wFinaleTitle').value
-      },
-      media_config: {
-        photos: builderPhotos.filter(p => p && p.url),
-        cutouts: builderCutouts.filter(Boolean),
-        models3d: builderModels3d.filter(m => m && m.url),
-        musicUrl: builderMusicUrl,
-        musicTitle: document.getElementById('wMusicTitle').value.trim()
-      }
+      template_slug: draft.template_slug,
+      birthdate: draft.birthdate,
+      curtain_open_iso: draft.curtain_open_iso,
+      theme_config: draft.theme_config,
+      content_config: draft.content_config,
+      media_config: draft.media_config
     };
 
     try {
@@ -699,11 +756,7 @@ function initAdminApp() {
   });
 }
 
-// =========================================================================
-// RECIPIENT BIRTHDAY WISH EXPERIENCE (/:slug)
-// =========================================================================
-function initWishApp(slug) {
-  document.title = 'A Special Birthday Wish ✨';
+function setupWishStageCore() {
   const wrapper = document.getElementById('view-wish');
   wrapper.classList.remove('hidden');
 
@@ -711,6 +764,7 @@ function initWishApp(slug) {
   const ctx = canvas.getContext('2d');
   let stars = [];
   let particles = [];
+  let ageInterval = null;
 
   function resizeSky() {
     canvas.width = window.innerWidth;
@@ -769,6 +823,248 @@ function initWishApp(slug) {
     requestAnimationFrame(animateSky);
   })();
 
+  function applyTheme(wish) {
+    document.body.classList.remove('polaroid-mode');
+    wrapper.classList.remove('theme-royal', 'theme-theater');
+    if (wish.template_slug === 'polaroid-scrapbook') {
+      document.body.classList.add('polaroid-mode');
+    } else if (wish.template_slug === 'royal-velvet-gold') {
+      wrapper.classList.add('theme-royal');
+    } else if (wish.template_slug === 'velvet-theater-gala') {
+      wrapper.classList.add('theme-theater');
+    }
+    if (wish.theme_config?.accent) document.documentElement.style.setProperty('--accent', wish.theme_config.accent);
+    if (wish.theme_config?.secondary) document.documentElement.style.setProperty('--secondary', wish.theme_config.secondary);
+  }
+
+  function openCurtainsAndReveal(wish) {
+    const curtainStage = document.getElementById('curtainStage');
+    const celebrationMain = document.getElementById('celebrationMain');
+    celebrationMain.classList.remove('hidden');
+    curtainStage.classList.add('open');
+    celebrateFireworks(5);
+    renderWishContent(wish);
+    setTimeout(() => {
+      curtainStage.classList.add('fade-out');
+      setTimeout(() => curtainStage.classList.add('hidden'), 600);
+    }, 1150);
+  }
+
+  function showCurtainStage(wish, skipCountdown = false) {
+    applyTheme(wish);
+    document.getElementById('vaultStage').classList.add('hidden');
+
+    const curtainStage = document.getElementById('curtainStage');
+    curtainStage.classList.remove('hidden', 'open', 'fade-out');
+
+    const c = wish.content_config || {};
+    if (c.curtainBadge) document.getElementById('rCurtainBadge').textContent = c.curtainBadge;
+    if (c.curtainHeading) document.getElementById('rCurtainHeading').textContent = c.curtainHeading;
+
+    const openBtn = document.getElementById('openCurtainBtn');
+    const timerEl = document.getElementById('countdownTimer');
+    openBtn.textContent = c.curtainBtn || 'Open Curtains ✨';
+
+    const freshBtn = openBtn.cloneNode(true);
+    openBtn.parentNode.replaceChild(freshBtn, openBtn);
+    freshBtn.addEventListener('click', () => openCurtainsAndReveal(wish));
+
+    const unlockTime = skipCountdown ? Date.now() - 1000 : new Date(wish.curtain_open_iso || Date.now()).getTime();
+    const updateTimer = () => {
+      const diff = unlockTime - Date.now();
+      if (diff <= 0) {
+        timerEl.textContent = c.curtainReady || 'It is time! ✨';
+        freshBtn.classList.remove('hidden');
+        return true;
+      }
+      freshBtn.classList.add('hidden');
+      const h = Math.floor(diff / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      timerEl.textContent = `${h}h ${m}m ${s}s`;
+      return false;
+    };
+
+    if (!updateTimer()) {
+      const iv = setInterval(() => { if (updateTimer()) clearInterval(iv); }, 500);
+    }
+  }
+
+  function renderWishContent(wish) {
+    if (ageInterval) clearInterval(ageInterval);
+    const c = wish.content_config || {};
+    const m = wish.media_config || {};
+
+    document.getElementById('rHeroBadge').textContent = c.heroBadge || 'HAPPY BIRTHDAY';
+    document.getElementById('heroName').textContent = wish.recipient_name;
+
+    const ageSuffix = c.ageSuffix || 'of Shining Bright';
+    const birth = new Date(wish.birthdate || '2005-01-01T00:00:00').getTime();
+    const tickAge = () => {
+      const sec = Math.max(0, Math.floor((Date.now() - birth) / 1000));
+      const yrs = Math.floor(sec / 31557600);
+      const days = Math.floor((sec % 31557600) / 86400);
+      const hrs = Math.floor((sec % 86400) / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      document.getElementById('ageCounter').textContent = `${yrs}y • ${days}d • ${hrs}h • ${mins}m • ${s}s ${ageSuffix}`;
+    };
+    tickAge();
+    ageInterval = setInterval(tickAge, 1000);
+
+    const dock = document.getElementById('musicDock');
+    const audio = document.getElementById('bgAudio');
+    if (m.musicUrl) {
+      const oldBtn = document.getElementById('musicToggleBtn');
+      const btn = oldBtn.cloneNode(true);
+      oldBtn.parentNode.replaceChild(btn, oldBtn);
+      const label = m.musicTitle ? `🎵 ${m.musicTitle}` : '🎵 Play Music';
+      btn.textContent = label;
+      dock.style.display = 'block';
+      audio.src = m.musicUrl;
+      audio.play().then(() => { btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }).catch(() => {});
+      btn.addEventListener('click', () => {
+        if (audio.paused) { audio.play(); btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }
+        else { audio.pause(); btn.textContent = label; }
+      });
+    } else {
+      dock.style.display = 'none';
+      audio.pause();
+    }
+
+    document.getElementById('rCakeHeading').textContent = c.cakeHeading || 'Make a Wish & Blow Out the Candles 🎂';
+    document.getElementById('rCakeSub').textContent = c.cakeSub || 'Tap the candles or use your microphone to blow them out!';
+    const oldMicBtn = document.getElementById('micBlowBtn');
+    const micBtn = oldMicBtn.cloneNode(true);
+    oldMicBtn.parentNode.replaceChild(micBtn, oldMicBtn);
+    micBtn.textContent = c.micBtn || '🎤 Blow Candles (Mic)';
+    const cakeDoneMsg = c.cakeDone || '🎉 All candles blown out! May your wish come true!';
+    document.getElementById('cakeStatus').textContent = '';
+
+    const checkCandles = () => {
+      const remaining = document.querySelectorAll('.candle:not(.out)').length;
+      if (remaining === 0) {
+        document.getElementById('cakeStatus').textContent = cakeDoneMsg;
+        celebrateFireworks(6);
+      }
+    };
+
+    const row = document.getElementById('candlesRow');
+    row.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const candle = document.createElement('div');
+      candle.className = 'candle';
+      candle.innerHTML = '<div class="flame"></div>';
+      candle.addEventListener('click', () => { candle.classList.add('out'); checkCandles(); });
+      row.appendChild(candle);
+    }
+
+    micBtn.addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const actx = new (window.AudioContext || window.webkitAudioContext)();
+        const analyser = actx.createAnalyser();
+        actx.createMediaStreamSource(stream).connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        document.getElementById('cakeStatus').textContent = 'Listening... blow into your mic!';
+        const check = () => {
+          analyser.getByteFrequencyData(data);
+          const avg = data.reduce((a, b) => a + b, 0) / data.length;
+          if (avg > 42) {
+            document.querySelectorAll('.candle').forEach(x => x.classList.add('out'));
+            checkCandles();
+            stream.getTracks().forEach(t => t.stop());
+            return;
+          }
+          requestAnimationFrame(check);
+        };
+        check();
+      } catch {
+        document.getElementById('cakeStatus').textContent = 'Mic blocked — tap each candle to blow it out!';
+      }
+    });
+
+    const models = (m.models3d || []).filter(x => x && x.url);
+    const sec3d = document.getElementById('models3dSection');
+    if (models.length) {
+      document.getElementById('r3dHeading').textContent = c.models3dHeading || 'Interactive 3D Keepsakes 🧊';
+      document.getElementById('r3dSub').textContent = c.models3dSub || 'Drag to rotate • Pinch or scroll to zoom';
+      sec3d.classList.remove('hidden');
+      document.getElementById('models3dShowcase').innerHTML = models.map(mod => `
+        <div class="model-card">
+          <model-viewer src="${escHtml(mod.url)}" auto-rotate camera-controls shadow-intensity="1"></model-viewer>
+          ${mod.label ? `<p>${escHtml(mod.label)}</p>` : ''}
+        </div>
+      `).join('');
+    } else {
+      sec3d.classList.add('hidden');
+    }
+
+    const cutouts = (m.cutouts || []).filter(Boolean);
+    const secCut = document.getElementById('cutoutsSection');
+    if (cutouts.length) {
+      const anims = ['cutout-comet', 'cutout-crown', 'cutout-ribbon'];
+      secCut.classList.remove('hidden');
+      secCut.innerHTML = cutouts.map((url, idx) => `<img src="${escHtml(url)}" class="${anims[idx % anims.length]}" alt="Cutout" />`).join('');
+    } else {
+      secCut.classList.add('hidden');
+    }
+
+    document.getElementById('rGalleryHeading').textContent = c.galleryHeading || 'Cherished Memories ✨';
+    const photos = (m.photos || []).filter(p => p && p.url);
+    document.getElementById('photoGallery').innerHTML = photos.map(p => `
+      <div class="photo-card" onclick="openLightbox('${escHtml(p.url)}')">
+        <img src="${escHtml(p.url)}" alt="Memory" loading="lazy" />
+        ${p.caption ? `<p>${escHtml(p.caption)}</p>` : ''}
+      </div>
+    `).join('');
+
+    document.getElementById('rLetterHeading').textContent = c.letterHeading || 'A Sealed Letter For You 💌';
+    const oldSeal = document.getElementById('waxSeal');
+    const seal = oldSeal.cloneNode(true);
+    oldSeal.parentNode.replaceChild(seal, oldSeal);
+    seal.textContent = c.sealText || 'TAP TO OPEN';
+    seal.classList.remove('hidden');
+
+    const paper = document.getElementById('letterPaper');
+    paper.classList.add('hidden');
+    document.getElementById('letterGreeting').textContent = c.letterGreeting || `Dearest ${wish.recipient_name},`;
+    document.getElementById('letterBody').textContent = c.letterBody || 'Wishing you the most magical birthday filled with joy and laughter!';
+    document.getElementById('letterSign').textContent = c.letterSign || 'With love ✨';
+    document.getElementById('finaleTitle').textContent = c.finaleTitle || `Happy Birthday ${wish.recipient_name} 👑`;
+
+    seal.addEventListener('click', () => {
+      seal.classList.add('hidden');
+      paper.classList.remove('hidden');
+      celebrateFireworks(3);
+    });
+  }
+
+  return { applyTheme, showCurtainStage, openCurtainsAndReveal, renderWishContent };
+}
+
+function initPreviewFrame() {
+  const stage = setupWishStageCore();
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (!msg || msg.type !== 'CW_PREVIEW_UPDATE') return;
+    const wish = msg.wish || {};
+    stage.applyTheme(wish);
+    document.getElementById('vaultStage').classList.add('hidden');
+    document.getElementById('celebrationMain').classList.remove('hidden');
+    stage.renderWishContent(wish);
+    if (wish._replayCurtain) {
+      stage.showCurtainStage(wish, true);
+    } else {
+      document.getElementById('curtainStage').classList.add('hidden');
+    }
+  });
+}
+
+function initWishApp(slug) {
+  document.title = 'A Special Birthday Wish ✨';
+  const stage = setupWishStageCore();
+
   (async function loadMeta() {
     try {
       const res = await fetch(`/api/public-wish?slug=${encodeURIComponent(slug)}`);
@@ -802,199 +1098,19 @@ function initWishApp(slug) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Invalid passcode');
-      startExperience(data.wish);
+
+      const wish = data.wish;
+      window.__WISH_DATA__ = wish;
+      if (wish.custom_html) {
+        document.open();
+        document.write(wish.custom_html);
+        document.close();
+        return;
+      }
+      stage.showCurtainStage(wish, false);
     } catch (err) {
       errEl.textContent = err.message;
       errEl.classList.remove('hidden');
     }
   });
-
-  function startExperience(wish) {
-    window.__WISH_DATA__ = wish;
-    if (wish.custom_html) {
-      document.open();
-      document.write(wish.custom_html);
-      document.close();
-      return;
-    }
-
-    const c = wish.content_config || {};
-    if (wish.template_slug === 'polaroid-scrapbook') {
-      document.body.classList.add('polaroid-mode');
-    } else if (wish.template_slug === 'royal-velvet-gold') {
-      wrapper.classList.add('theme-royal');
-    }
-
-    document.getElementById('vaultStage').classList.add('hidden');
-    const curtainStage = document.getElementById('curtainStage');
-    curtainStage.classList.remove('hidden');
-
-    if (c.curtainBadge) document.getElementById('rCurtainBadge').textContent = c.curtainBadge;
-    if (c.curtainHeading) document.getElementById('rCurtainHeading').textContent = c.curtainHeading;
-
-    const unlockTime = new Date(wish.curtain_open_iso || Date.now()).getTime();
-    const openBtn = document.getElementById('openCurtainBtn');
-    const timerEl = document.getElementById('countdownTimer');
-    openBtn.textContent = c.curtainBtn || 'Open Curtains ✨';
-
-    const updateTimer = () => {
-      const diff = unlockTime - Date.now();
-      if (diff <= 0) {
-        timerEl.textContent = c.curtainReady || 'It is time! ✨';
-        openBtn.classList.remove('hidden');
-        return true;
-      }
-      const h = Math.floor(diff / 3600000);
-      const m = Math.floor((diff % 3600000) / 60000);
-      const s = Math.floor((diff % 60000) / 1000);
-      timerEl.textContent = `${h}h ${m}m ${s}s`;
-      return false;
-    };
-    if (!updateTimer()) {
-      const iv = setInterval(() => { if (updateTimer()) clearInterval(iv); }, 500);
-    }
-
-    openBtn.addEventListener('click', () => {
-      curtainStage.classList.add('open');
-      document.getElementById('celebrationMain').classList.remove('hidden');
-      celebrateFireworks(5);
-      setTimeout(() => curtainStage.classList.add('hidden'), 1500);
-      renderWishContent(wish);
-    });
-  }
-
-  function renderWishContent(wish) {
-    const c = wish.content_config || {};
-    const m = wish.media_config || {};
-
-    document.getElementById('rHeroBadge').textContent = c.heroBadge || 'HAPPY BIRTHDAY';
-    document.getElementById('heroName').textContent = wish.recipient_name;
-
-    const ageSuffix = c.ageSuffix || 'of Shining Bright';
-    const birth = new Date(wish.birthdate || '2005-01-01T00:00:00').getTime();
-    const tickAge = () => {
-      const sec = Math.max(0, Math.floor((Date.now() - birth) / 1000));
-      const yrs = Math.floor(sec / 31557600);
-      const days = Math.floor((sec % 31557600) / 86400);
-      const hrs = Math.floor((sec % 86400) / 3600);
-      const mins = Math.floor((sec % 3600) / 60);
-      const s = sec % 60;
-      document.getElementById('ageCounter').textContent = `${yrs}y • ${days}d • ${hrs}h • ${mins}m • ${s}s ${ageSuffix}`;
-    };
-    tickAge();
-    setInterval(tickAge, 1000);
-
-    // Music
-    if (m.musicUrl) {
-      const dock = document.getElementById('musicDock');
-      const audio = document.getElementById('bgAudio');
-      const btn = document.getElementById('musicToggleBtn');
-      const label = m.musicTitle ? `🎵 ${m.musicTitle}` : '🎵 Play Music';
-      btn.textContent = label;
-      dock.style.display = 'block';
-      audio.src = m.musicUrl;
-      audio.play().then(() => { btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }).catch(() => {});
-      btn.addEventListener('click', () => {
-        if (audio.paused) { audio.play(); btn.textContent = `⏸ ${m.musicTitle || 'Pause Music'}`; }
-        else { audio.pause(); btn.textContent = label; }
-      });
-    }
-
-    // Cake
-    document.getElementById('rCakeHeading').textContent = c.cakeHeading || 'Make a Wish & Blow Out the Candles 🎂';
-    document.getElementById('rCakeSub').textContent = c.cakeSub || 'Tap the candles or use your microphone to blow them out!';
-    document.getElementById('micBlowBtn').textContent = c.micBtn || '🎤 Blow Candles (Mic)';
-    const cakeDoneMsg = c.cakeDone || '🎉 All candles blown out! May your wish come true!';
-
-    const row = document.getElementById('candlesRow');
-    row.innerHTML = '';
-    for (let i = 0; i < 5; i++) {
-      const candle = document.createElement('div');
-      candle.className = 'candle';
-      candle.innerHTML = '<div class="flame"></div>';
-      candle.addEventListener('click', () => { candle.classList.add('out'); checkCandles(cakeDoneMsg); });
-      row.appendChild(candle);
-    }
-
-    document.getElementById('micBlowBtn').addEventListener('click', async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const actx = new (window.AudioContext || window.webkitAudioContext)();
-        const analyser = actx.createAnalyser();
-        actx.createMediaStreamSource(stream).connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        document.getElementById('cakeStatus').textContent = 'Listening... blow into your mic!';
-        const check = () => {
-          analyser.getByteFrequencyData(data);
-          const avg = data.reduce((a, b) => a + b, 0) / data.length;
-          if (avg > 42) {
-            document.querySelectorAll('.candle').forEach(x => x.classList.add('out'));
-            checkCandles(cakeDoneMsg);
-            stream.getTracks().forEach(t => t.stop());
-            return;
-          }
-          requestAnimationFrame(check);
-        };
-        check();
-      } catch {
-        document.getElementById('cakeStatus').textContent = 'Mic blocked — tap each candle to blow it out!';
-      }
-    });
-
-    // 3D Models
-    const models = (m.models3d || []).filter(x => x && x.url);
-    if (models.length) {
-      document.getElementById('r3dHeading').textContent = c.models3dHeading || 'Interactive 3D Keepsakes 🧊';
-      document.getElementById('r3dSub').textContent = c.models3dSub || 'Drag to rotate • Pinch or scroll to zoom';
-      const sec3d = document.getElementById('models3dSection');
-      sec3d.classList.remove('hidden');
-      document.getElementById('models3dShowcase').innerHTML = models.map(mod => `
-        <div class="model-card">
-          <model-viewer src="${escHtml(mod.url)}" auto-rotate camera-controls shadow-intensity="1"></model-viewer>
-          ${mod.label ? `<p>${escHtml(mod.label)}</p>` : ''}
-        </div>
-      `).join('');
-    }
-
-    // Cutouts
-    const cutouts = (m.cutouts || []).filter(Boolean);
-    if (cutouts.length) {
-      const anims = ['cutout-comet', 'cutout-crown', 'cutout-ribbon'];
-      const sec = document.getElementById('cutoutsSection');
-      sec.classList.remove('hidden');
-      sec.innerHTML = cutouts.map((url, idx) => `<img src="${escHtml(url)}" class="${anims[idx % anims.length]}" alt="Cutout" />`).join('');
-    }
-
-    // Unlimited Photos
-    document.getElementById('rGalleryHeading').textContent = c.galleryHeading || 'Cherished Memories ✨';
-    const photos = (m.photos || []).filter(p => p && p.url);
-    document.getElementById('photoGallery').innerHTML = photos.map(p => `
-      <div class="photo-card" onclick="openLightbox('${escHtml(p.url)}')">
-        <img src="${escHtml(p.url)}" alt="Memory" loading="lazy" />
-        ${p.caption ? `<p>${escHtml(p.caption)}</p>` : ''}
-      </div>
-    `).join('');
-
-    // Letter & Finale
-    document.getElementById('rLetterHeading').textContent = c.letterHeading || 'A Sealed Letter For You 💌';
-    document.getElementById('waxSeal').textContent = c.sealText || 'TAP TO OPEN';
-    document.getElementById('letterGreeting').textContent = c.letterGreeting || `Dearest ${wish.recipient_name},`;
-    document.getElementById('letterBody').textContent = c.letterBody || 'Wishing you the most magical birthday filled with joy and laughter!';
-    document.getElementById('letterSign').textContent = c.letterSign || 'With love ✨';
-    document.getElementById('finaleTitle').textContent = c.finaleTitle || `Happy Birthday ${wish.recipient_name} 👑`;
-
-    document.getElementById('waxSeal').addEventListener('click', () => {
-      document.getElementById('waxSeal').classList.add('hidden');
-      document.getElementById('letterPaper').classList.remove('hidden');
-      celebrateFireworks(3);
-    });
-  }
-
-  function checkCandles(doneMsg) {
-    const remaining = document.querySelectorAll('.candle:not(.out)').length;
-    if (remaining === 0) {
-      document.getElementById('cakeStatus').textContent = doneMsg;
-      celebrateFireworks(6);
-    }
-  }
 }

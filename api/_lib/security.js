@@ -109,7 +109,7 @@ function verifySecret(plainText, expectedHash, salt) {
 }
 
 function getSessionSecret() {
-  return (process.env.SESSION_SECRET || 'celestial-wish-v5-session-secret-key').trim();
+  return (process.env.SESSION_SECRET || 'celestial-wish-v6-session-secret-key').trim();
 }
 
 function signToken(payload) {

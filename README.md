@@ -1,8 +1,7 @@
-# Celestial Wish v5
+# Celestial Wish v6
 
-## Features
-- **Single HTML SPA (`index.html`)** + Serverless API (`api/`).
-- **Direct Supabase Storage Uploads:** Upload full-size MP3/WAV music, interactive 3D `.glb`/`.gltf` models, transparent cutouts, and unlimited photos directly to storage without serverless payload limits.
-- **No Photo Limits:** Multi-upload as many photos, 3D models, and cutouts as you want, reorder them, or remove slots anytime.
-- **100% Customizable Page Text:** Every badge, heading, subtitle, button, countdown text, letter, and footer on the recipient page can be edited per wish.
-- **Unlimited Templates:** Super Admin can add, edit, or delete unlimited templates in the Templates tab.
+## What's Included
+- **Live Preview Studio inside the Builder:** Watch text, theme colors, photos, 3D models, and cutouts update live on the left, replay the curtain animation on demand, or launch a Full Interactive Preview modal.
+- **Fixed Curtain Reveal:** Smooth left/right curtain split with zero stuck overlays on both standalone pages and preview mode.
+- **Built-in Templates + Unlimited Custom Templates:** Includes **Velvet Theater Gala**, **Cosmic Moon Gala 3D**, **Polaroid Scrapbook Gallery**, and **Royal Velvet & Gold**, plus full create/edit/delete for unlimited custom templates.
+- **Unlimited Media & Full Text Customization:** Multi-upload unlimited photos, 3D `.glb`/`.gltf` models, transparent cutouts, and background music, and customize every word on the recipient page.

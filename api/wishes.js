@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
           curtain_open_iso: curtain_open_iso || new Date().toISOString(),
           passcode_hash: hash,
           passcode_salt: salt,
-          template_slug: template_slug || 'cosmic-moon-3d',
+          template_slug: template_slug || 'velvet-theater-gala',
           theme_config: theme_config || { accent: '#38bdf8', secondary: '#818cf8', bg: '#020617' },
           content_config: content_config || {},
           media_config: media_config || { photos: [], cutouts: [], models3d: [], musicUrl: '', musicTitle: '' },

@@ -17,7 +17,6 @@ module.exports = async function handler(req, res) {
     const storagePath = `${sessionUser.id}/${safeFolder}/${Date.now()}_${cleanName}`;
     const supabase = getSupabaseAdmin();
 
-    // Mode 1: Signed Direct Upload URL (supports large MP3s, 3D .glb/.gltf models up to 50MB+)
     if (action === 'sign' || !base64Data) {
       const { data: signed, error } = await supabase.storage
         .from('wish-media')
@@ -34,7 +33,6 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Mode 2: Direct base64 fallback
     const buffer = Buffer.from(base64Data, 'base64');
     const { error } = await supabase.storage
       .from('wish-media')
